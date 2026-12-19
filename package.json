@@ -13,7 +13,7 @@
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "node --test --test-isolation=none tests/gesture-mapping.test.js tests/photo-model.test.js tests/media-files.test.js tests/meteor-styles.test.js tests/handedness.test.js tests/gift-package.test.js tests/cloud-tree.test.js"
+    "test": "node --test --test-isolation=none tests/gesture-mapping.test.js tests/photo-model.test.js tests/media-files.test.js tests/meteor-styles.test.js tests/handedness.test.js tests/gift-package.test.js tests/link-gift.test.js"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "0.10.21",

@@ -33,16 +33,16 @@ import {
   suggestedGiftFilename,
 } from './gift-package.js';
 import {
-  MAX_CLOUD_MEDIA_BYTES,
-  buildCloudManifest,
-  cloudTreeLink,
-  createCloudTree,
-  estimateDataUrlBytes,
-  fetchCloudManifest,
-  fetchCloudTree,
-  updateCloudTree,
-  uploadCloudMedia,
-} from './cloud-tree.js';
+  MAX_LINK_MEDIA_BYTES,
+  LINK_GIFT_FORMAT,
+  buildLinkManifest,
+  encodeLinkCode,
+  estimateLinkBytes,
+  fetchLinkGift,
+  linkGiftUrl,
+  readLinkCodeFromHash,
+  uploadLinkMedia,
+} from './link-gift.js';
 import { TAU, clamp, mod } from './utils.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -183,7 +183,6 @@ const VIEWER_EXIT_COOLDOWN_MS = 450;
 /** One click of the left/right controls turns the tree by a fixed arc. */
 const TURN_BUTTON_STEP = TAU / 16;
 const GIFT_META_STORAGE_KEY = 'starry-night-gift-meta-v1';
-const CLOUD_STATE_STORAGE_KEY = 'starry-night-cloud-tree-v1';
 
 // ---------------------------------------------------------------------------
 // Small UI helpers
@@ -504,7 +503,7 @@ async function exportGift() {
     dom.giftExportStatus.textContent = '这棵树还是空的，先挂几张照片或视频再送出去吧。';
     return;
   }
-  const meta = giftFormMeta();
+  const meta = state.giftOpen ? giftFormMeta() : (state.giftMeta || { title: '星夜礼物' });
   setGiftBusy(true, '正在把照片、视频和祝福装进礼物…');
   try {
     const videoBytes = new Map();
@@ -669,103 +668,53 @@ async function handleGiftFileInput() {
 }
 
 // ---------------------------------------------------------------------------
-// Online gift links (BrewPage anonymous JSON; link expiry up to 30 days)
+// Snapshot gift links (media on YukisBox; compressed manifest in #t=...)
 // ---------------------------------------------------------------------------
 
-function validCloudRef(ns, id) {
-  return /^[a-z0-9-]{1,32}$/.test(ns || '') && /^[A-Za-z0-9_-]{1,48}$/.test(id || '');
-}
-
-function readStoredCloud() {
-  try {
-    const parsed = JSON.parse(window.localStorage.getItem(CLOUD_STATE_STORAGE_KEY) || 'null');
-    if (!parsed || !validCloudRef(parsed.ns, parsed.id)) return null;
-    return {
-      ns: parsed.ns,
-      id: parsed.id,
-      key: typeof parsed.key === 'string' ? parsed.key : '',
-      revision: Number.isFinite(parsed.revision) ? parsed.revision : 1,
-      expiresAt: typeof parsed.expiresAt === 'string' ? parsed.expiresAt : null,
-    };
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredCloud() {
-  try {
-    if (state.cloud) window.localStorage.setItem(CLOUD_STATE_STORAGE_KEY, JSON.stringify(state.cloud));
-    else window.localStorage.removeItem(CLOUD_STATE_STORAGE_KEY);
-  } catch {
-    // Storage can be unavailable in private mode; the link still works in this tab.
-  }
-}
-
-function applyCloudUrl(cloud) {
+function applyCloudUrl(code) {
   try {
     const url = new URL(window.location.href);
-    if (cloud) {
-      url.searchParams.set('tree', `${cloud.ns}/${cloud.id}`);
-      url.hash = cloud.key ? `k=${encodeURIComponent(cloud.key)}` : '';
-    } else {
-      url.searchParams.delete('tree');
-      url.hash = '';
-    }
+    url.searchParams.delete('tree');
+    url.hash = code ? `t=${code}` : '';
     window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
   } catch {
-    // A file:// page can reject history changes; links remain copyable in the modal.
+    // A file:// page can reject history changes; the link stays copyable in the modal.
   }
 }
 
 function clearCloudState({ updateUrl = false } = {}) {
-  window.clearTimeout(cloudSyncTimer);
-  cloudSyncTimer = null;
   state.cloud = null;
   state.cloudPending = false;
   state.cloudMessage = '';
-  writeStoredCloud();
-  if (updateUrl) applyCloudUrl(null);
+  if (updateUrl) applyCloudUrl('');
   updateCloudUi();
-}
-
-function formatCloudExpiry(cloud) {
-  if (!cloud?.expiresAt) return '';
-  try {
-    return new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric' }).format(new Date(cloud.expiresAt));
-  } catch {
-    return '';
-  }
 }
 
 function updateCloudUi() {
   if (!dom.giftCloudCreate) return;
-  const hasCloud = Boolean(state.cloud && state.cloud.ns && state.cloud.id);
-  const editable = Boolean(hasCloud && state.cloud.key);
-  dom.giftCloudResult.classList.toggle('is-hidden', !hasCloud);
-  dom.giftCloudNew.classList.toggle('is-hidden', !editable);
-  dom.giftCloudCreate.textContent = editable ? '同步并复制在线链接' : '生成在线礼物链接';
+  const hasLink = Boolean(state.cloud && state.cloud.code);
+  dom.giftCloudResult.classList.toggle('is-hidden', !hasLink);
+  dom.giftCloudNew.classList.add('is-hidden');
+  dom.giftCloudCreate.textContent = hasLink ? '重新生成并复制礼物链接' : '生成并复制礼物链接';
   const busy = Boolean(state.giftBusy || state.cloudBusy);
   dom.giftCloudCreate.disabled = busy;
-  dom.giftCloudNew.disabled = busy;
-  dom.giftCopy.disabled = !hasCloud;
-  if (hasCloud) dom.giftLink.value = cloudTreeLink(state.cloud);
+  dom.giftCloudNew.disabled = true;
+  dom.giftCopy.disabled = !hasLink || busy;
+  if (hasLink) dom.giftLink.value = linkGiftUrl(state.cloud.code);
   if (state.cloudBusy) {
-    dom.giftCloudStatus.textContent = state.cloudMessage || '正在处理在线礼物…';
+    dom.giftCloudStatus.textContent = state.cloudMessage || '正在把照片和视频上传到礼物链接…';
   } else if (state.cloudMessage) {
     dom.giftCloudStatus.textContent = state.cloudMessage;
-  } else if (hasCloud) {
-    const expiry = formatCloudExpiry(state.cloud);
-    dom.giftCloudStatus.textContent = editable
-      ? `${expiry ? `链接有效期至 ${expiry}（匿名在线礼物最长 30 天）。` : '匿名在线礼物最长 30 天。'}对方新挂的回忆，你刷新页面后会看到。`
-      : '这是只读礼物链接：可以观看和用手势操作，但不能在上面添加新回忆。';
+  } else if (hasLink) {
+    dom.giftCloudStatus.textContent = '这是一条礼物快照链接：对方打开即可观看；对方添加照片或视频后，可以再生成一条新链接发回来。';
   } else {
     dom.giftCloudStatus.textContent = '';
   }
 }
 
 async function copyCloudLink() {
-  if (!state.cloud) return false;
-  const link = cloudTreeLink(state.cloud);
+  if (!state.cloud || !state.cloud.code) return false;
+  const link = linkGiftUrl(state.cloud.code);
   let copied = false;
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -797,212 +746,108 @@ async function getVideoBlobForCloud(photo) {
   return blob instanceof Blob ? blob : null;
 }
 
-async function syncCloudNow({ fresh = false, meta = null } = {}) {
-  if (state.cloudBusy) {
-    state.cloudPending = true;
-    return null;
-  }
-  if (!fresh && (!state.cloud || !state.cloud.key)) {
-    if (state.cloud && !state.cloud.key) {
-      throw new Error('这条礼物链接是只读的，没有编辑钥匙，不能把修改同步上去');
-    }
-    return null;
-  }
-  state.cloudBusy = true;
-  state.cloudPending = false;
-  try {
-    if (state.treeReplacing) return null;
-    let latest = null;
-    if (!fresh) {
-      latest = await fetchCloudManifest(state.cloud.ns, state.cloud.id);
-      const existing = new Map((latest.photos || []).map((photo) => [photo.id, photo.media]));
-      for (const photo of state.photos) {
-        if (!photo.cloudMedia && existing.has(photo.id)) photo.cloudMedia = existing.get(photo.id);
-      }
-    }
+function queueCloudSync() {
+  if (!state.cloud || !state.cloud.code) return;
+  state.cloudMessage = '这棵树有新改动。再点「重新生成并复制礼物链接」，对方才能打开看到更新后的树。';
+  if (state.giftOpen) updateCloudUi();
+}
 
+async function handleCloudCreate() {
+  if (state.giftBusy || state.cloudBusy) return;
+  if (state.photos.length === 0) {
+    state.cloudMessage = '树上还没有回忆，先挂上照片或视频再生成链接。';
+    updateCloudUi();
+    return;
+  }
+  const meta = state.giftOpen ? giftFormMeta() : (state.giftMeta || { title: '星夜礼物' });
+  setGiftBusy(true);
+  state.cloudBusy = true;
+  state.cloudMessage = '正在准备礼物链接…';
+  updateCloudUi();
+  try {
     let totalBytes = 0;
     for (const photo of state.photos) {
-      totalBytes += estimateDataUrlBytes(photo.src);
-      if (photo.kind === 'video') {
-        const blob = await getVideoBlobForCloud(photo);
-        if (!blob) throw new Error(`视频「${photo.caption || '未命名'}」没有找到原文件`);
-        totalBytes += blob.size;
-      }
-    }
-    if (totalBytes > MAX_CLOUD_MEDIA_BYTES) {
-      const limitMb = Math.round(MAX_CLOUD_MEDIA_BYTES / 1024 / 1024);
-      throw new Error(`在线礼物链接最多装 ${limitMb} MB 的照片和视频（这棵树约 ${(totalBytes / 1024 / 1024).toFixed(1)} MB）。大视频请改用「保存礼物文件」。`);
-    }
-
-    for (let index = 0; index < state.photos.length; index += 1) {
-      const photo = state.photos[index];
-      if (photo.cloudMedia && photo.cloudMedia.cover) continue;
-      if (state.giftOpen) {
-        state.cloudMessage = `正在把 ${index + 1} / ${state.photos.length} 段回忆传到云端…`;
-        updateCloudUi();
-      }
       const videoBlob = photo.kind === 'video' ? await getVideoBlobForCloud(photo) : null;
       if (photo.kind === 'video' && !videoBlob) {
         throw new Error(`视频「${photo.caption || '未命名'}」没有找到原文件`);
       }
-      photo.cloudMedia = await uploadCloudMedia({
+      totalBytes += estimateLinkBytes(photo.src, videoBlob);
+    }
+    if (totalBytes > MAX_LINK_MEDIA_BYTES) {
+      const limitMb = Math.round(MAX_LINK_MEDIA_BYTES / 1024 / 1024);
+      throw new Error(`一条礼物链接最多装 ${limitMb} MB 的照片和视频（这棵树约 ${(totalBytes / 1024 / 1024).toFixed(1)} MB）。更大的视频请用「保存礼物文件」。`);
+    }
+
+    for (let index = 0; index < state.photos.length; index += 1) {
+      const photo = state.photos[index];
+      const ready = photo.linkMedia && photo.linkMedia.coverUrl
+        && (photo.kind !== 'video' || photo.linkMedia.videoUrl);
+      if (ready) continue;
+      state.cloudMessage = `正在上传 ${index + 1} / ${state.photos.length} 段回忆…`;
+      updateCloudUi();
+      const videoBlob = photo.kind === 'video' ? await getVideoBlobForCloud(photo) : null;
+      photo.linkMedia = await uploadLinkMedia({
         src: photo.src,
         kind: photo.kind,
         videoBlob,
-        onProgress: (done, total) => {
-          if (state.giftOpen) {
-            state.cloudMessage = `正在上传 ${index + 1} / ${state.photos.length} 段回忆 · ${Math.round((done / total) * 100)}%`;
-            updateCloudUi();
-          }
+        id: `${photo.id || 'memory'}-${index}`,
+        onProgress: (part) => {
+          state.cloudMessage = `正在上传 ${index + 1} / ${state.photos.length} 段回忆 · ${part === 'video' ? '视频原文件' : '封面'}…`;
+          updateCloudUi();
         },
       });
     }
 
-    const manifestMeta = meta || state.giftMeta || { title: '星夜礼物' };
-    const revision = latest ? (latest.revision || 0) + 1 : 1;
-    const manifest = buildCloudManifest({
-      photos: state.photos.map((photo) => ({ ...photo, cloudMedia: photo.cloudMedia })),
+    const manifest = buildLinkManifest({
+      photos: state.photos.map((photo) => ({ ...photo, linkMedia: photo.linkMedia })),
       stationCount: state.stationCount,
-      meta: manifestMeta,
-      revision,
-      expiresAt: latest?.expiresAt || state.cloud?.expiresAt || null,
+      meta,
     });
-
-    if (fresh) {
-      const cloud = await createCloudTree(manifest);
-      state.cloud = {
-        ns: cloud.ns,
-        id: cloud.id,
-        key: cloud.key,
-        revision: manifest.revision,
-        expiresAt: cloud.expiresAt || null,
-      };
-      manifest.expiresAt = state.cloud.expiresAt;
-      try {
-        await updateCloudTree(state.cloud, manifest);
-      } catch {
-        // The expiry metadata is optional; the newly created link itself works.
-      }
-      applyCloudUrl(state.cloud);
-    } else {
-      const updated = await updateCloudTree(state.cloud, manifest);
-      state.cloud = {
-        ...state.cloud,
-        revision: manifest.revision,
-        expiresAt: updated.expiresAt || state.cloud.expiresAt,
-      };
-    }
-    writeStoredCloud();
-    state.giftMeta = manifestMeta;
-    writeStoredGiftMeta(manifestMeta);
-    renderGiftNote();
-    state.cloudMessage = fresh ? '在线礼物链接已生成。' : '当前这棵树已同步到在线礼物。';
-    return state.cloud;
-  } finally {
-    state.cloudBusy = false;
+    const code = encodeLinkCode(manifest);
+    state.cloud = { code };
+    applyCloudUrl(code);
+    state.cloudMessage = '正在生成并复制链接…';
     updateCloudUi();
-    if (state.cloudPending) {
-      state.cloudPending = false;
-      queueCloudSync(150);
-    }
-  }
-}
-
-let cloudSyncTimer = null;
-
-function queueCloudSync(delay = 700) {
-  if (!state.cloud || !state.cloud.key || state.treeReplacing) return;
-  window.clearTimeout(cloudSyncTimer);
-  cloudSyncTimer = window.setTimeout(() => {
-    cloudSyncTimer = null;
-    syncCloudNow().catch((error) => {
-      state.cloudMessage = error?.message || '在线礼物同步失败';
-      updateCloudUi();
-      showToast(state.cloudMessage, 5200);
-    });
-  }, delay);
-}
-
-async function handleCloudCreate(fresh = false) {
-  if (state.giftBusy || state.cloudBusy) return;
-  if (state.photos.length === 0) {
-    state.cloudMessage = '树上还没有回忆，先挂上照片或视频再生成在线链接。';
-    updateCloudUi();
-    return;
-  }
-  const useFresh = fresh || !state.cloud || !state.cloud.key;
-  const meta = giftFormMeta();
-  setGiftBusy(true);
-  state.cloudMessage = useFresh ? '正在把整棵树上传成在线礼物…' : '正在更新在线礼物链接…';
-  updateCloudUi();
-  try {
-    const cloud = await syncCloudNow({ fresh: useFresh, meta });
-    if (!cloud) {
-      state.cloudMessage = '没有生成链接，请稍后再试。';
-      updateCloudUi();
-      return;
-    }
     const copied = await copyCloudLink();
-    state.cloudMessage = `${copied ? '链接已复制。' : '请复制上面的链接。'}对方打开就能看到这棵树；对方新挂的回忆，你刷新页面后会看到。匿名在线链接最长 30 天。`;
+    state.cloudMessage = `${copied ? '礼物链接已复制。' : '请点上面的输入框或「复制链接」手动复制。'}对方打开就能看到这棵树；对方可以继续添加照片或视频，再重新生成一条新链接发回来。链接里的媒体由第三方匿名文件托管保存，请只发给信任的人。`;
     showToast(copied ? '在线礼物链接已复制' : '在线礼物链接已生成', 4200);
   } catch (error) {
-    state.cloudMessage = error?.message || '生成在线礼物链接失败';
+    state.cloudMessage = error?.message || '生成礼物链接失败';
     showToast(state.cloudMessage, 5400);
   } finally {
+    state.cloudBusy = false;
     setGiftBusy(false);
     updateCloudUi();
   }
 }
 
-function getCloudTargetFromLocation() {
-  try {
-    const raw = new URLSearchParams(window.location.search).get('tree');
-    if (!raw) return null;
-    const parts = raw.split('/');
-    if (parts.length !== 2 || !validCloudRef(parts[0], parts[1])) return null;
-    let key = '';
-    if (window.location.hash) {
-      key = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('k') || '';
-    }
-    return { ns: parts[0], id: parts[1], key };
-  } catch {
-    return null;
-  }
-}
-
 async function hydrateCloudFromUrl() {
-  const target = getCloudTargetFromLocation();
-  if (!target) return false;
-  showToast('正在打开在线礼物…', 10000);
+  const code = readLinkCodeFromHash();
+  if (!code) return false;
+  showToast('正在打开礼物链接…', 10000);
   try {
-    const gift = await fetchCloudTree(target.ns, target.id);
+    const gift = await fetchLinkGift(code);
     if (state.photos.length > 0) {
       const proceed = window.confirm(
-        `打开这条在线礼物会替换当前浏览器里的 ${state.photos.length} 段回忆。\n\n如果原来的树也要留着，请先取消并保存一份礼物文件。\n\n继续打开吗？`,
+        `打开这条礼物链接会替换当前浏览器里的 ${state.photos.length} 段回忆。\n\n如果原来的树也要留着，请先取消并保存一份自己的礼物文件。\n\n继续打开吗？`,
       );
-      if (!proceed) return false;
+      if (!proceed) {
+        state.cloudMessage = '已取消，当前这棵树没有改变。';
+        updateCloudUi();
+        return false;
+      }
     }
     clearCloudState({ updateUrl: false });
     await replaceTreeWithGift(gift);
-    state.cloud = {
-      ns: target.ns,
-      id: target.id,
-      key: target.key || '',
-      revision: gift.revision,
-      expiresAt: gift.expiresAt || null,
-    };
-    writeStoredCloud();
-    applyCloudUrl(state.cloud);
-    state.cloudMessage = target.key
-      ? '已打开在线礼物；可以直接添加照片或视频，改动会同步到这条链接。'
-      : '已打开只读在线礼物；如需添加回忆，请向发送者要带编辑钥匙的链接。';
+    state.cloud = { code };
+    applyCloudUrl(code);
+    state.cloudMessage = '礼物链接已打开。想继续添加就点「添加回忆」；加完后点礼物图标，再「重新生成并复制礼物链接」发出去。';
     updateCloudUi();
     if (state.entranceOpen) dismissEntrance();
-    showToast(target.key ? '在线礼物已打开，可以直接添加照片或视频' : '在线礼物已打开（只读链接）', 4200);
+    showToast('礼物链接已打开，可以继续添加照片或视频', 4400);
     return true;
   } catch (error) {
-    state.cloudMessage = error?.message || '这份在线礼物打不开';
+    state.cloudMessage = error?.message || '这份礼物链接打不开';
     updateCloudUi();
     showToast(`礼物链接打不开：${state.cloudMessage}`, 5600);
     return false;
@@ -1481,7 +1326,7 @@ async function persistPhoto(photo) {
       videoBlob: photo.kind === 'video' ? photo.videoBlob : null,
       createdAt: photo.createdAt,
     });
-    if (state.cloud && state.cloud.key && !state.treeReplacing) queueCloudSync();
+    if (state.cloud && state.cloud.code && !state.treeReplacing) queueCloudSync();
     return true;
   } catch (error) {
     return false;
@@ -1491,10 +1336,6 @@ async function persistPhoto(photo) {
 async function handleFiles(fileList) {
   const files = Array.from(fileList || []);
   if (files.length === 0) return;
-  if (state.cloud && !state.cloud.key) {
-    showToast('这是只读礼物链接，不能添加新回忆。请向发送者要带编辑钥匙的链接。', 4800);
-    return;
-  }
   if (state.uploadBusy) {
     showToast('正在把回忆藏进星星，稍等一下…');
     return;
@@ -2028,7 +1869,7 @@ function setupEventListeners() {
     const copied = await copyCloudLink();
     if (state.cloud) {
       state.cloudMessage = copied
-        ? '链接已复制。对方打开就能看到这棵树；对方新挂的回忆，你刷新页面后会看到。'
+        ? '链接已复制。这是当前树的快照；对方添加后需要再生成一条新链接发回来。'
         : '浏览器没有允许自动复制，请点上面的输入框手动复制。';
       updateCloudUi();
     }
@@ -2250,9 +2091,9 @@ function startRenderLoop() {
 
 async function init() {
   await loadInitialPhotos();
-  const cloudTargetAtBoot = getCloudTargetFromLocation();
+  const linkCodeAtBoot = readLinkCodeFromHash();
   state.giftMeta = readStoredGiftMeta();
-  state.cloud = cloudTargetAtBoot ? null : readStoredCloud();
+  state.cloud = null;
   // Keep the station count chosen by the empty/saved-photo loader; the Stage
   // constructor's initial station callback must not replace it with its default.
   const initialStationCount = state.stationCount;
@@ -2327,7 +2168,6 @@ async function init() {
       handleGiftFileInput,
       replaceTreeWithGift,
       handleCloudCreate,
-      syncCloudNow,
       hydrateCloudFromUrl,
       clearCloudState,
       updateCloudUi,
@@ -2337,7 +2177,7 @@ async function init() {
       handlePhotoMove,
     };
   }
-  if (cloudTargetAtBoot) {
+  if (linkCodeAtBoot) {
     window.setTimeout(() => {
       hydrateCloudFromUrl().catch(() => {});
     }, 80);
