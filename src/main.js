@@ -232,10 +232,10 @@ function updateZoomUi(scale) {
 }
 
 // ---------------------------------------------------------------------------
-// Background music: CC0 "Snowfall" by TRG Banks (see README)
+// Background music: CC0 "Deck The Halls" by Mystery Mammal (see README)
 // ---------------------------------------------------------------------------
 
-const MUSIC_VOLUME = 0.3;
+const MUSIC_VOLUME = 0.28;
 const MUSIC_PREF_KEY = 'starry-night-music-v1';
 let musicFadeToken = 0;
 

@@ -193,9 +193,9 @@ pnpm test         # 手势映射、回忆分配与媒体文件识别单元测试
 
 ## 背景音乐
 
-- 页面配乐是 **《Snowfall》— TRG Banks**，时长约 2 分 36 秒，循环播放；曲目收录在 GitHub 的 [SoundSafari/CC0-1.0-Music](https://github.com/SoundSafari/CC0-1.0-Music) 仓库中，使用 **CC0 1.0 Universal（公有领域）** 许可，可自由使用与再分发。
-- 音频文件随站点保存在 `public/audio/snowfall.mp3`，不依赖外部音乐 CDN；原曲未修改。
-- 浏览器不允许页面一打开就自动出声，所以音乐会在第一次点击页面、按键盘或进入场景时开始；音量从 0 平滑淡入到 30%，循环结束会继续播放。若首次自动播放被浏览器拦住，下一次点击或按键会再尝试。
+- 页面配乐换成了 **《Deck The Halls》— Mystery Mammal**，时长约 1 分 29 秒，循环播放。这是传统圣诞颂歌的钢琴 + 铃铛改编；[Sonvela 的试听笔记](https://sonvela.site/library/deck-the-halls-mystery-mammal) 描述它是“cheerful holiday piece … with piano and bells”，动态范围约 2.7 LU，能量大约在 55%–72% 之间平缓起伏，母带较安静（试听约 −17.9 LUFS），适合作为不抢注意力的背景音乐。
+- 曲目来自 SoundSafari 的 [Public-Domain-Music 数据集](https://huggingface.co/datasets/SoundSafari/Public-Domain-Music)（同一收藏也有 [SoundSafari/CC0-1.0-Music](https://github.com/SoundSafari/CC0-1.0-Music) 仓库），采用 **CC0 1.0 Universal（公有领域）** 许可，可自由使用与再分发。音频文件随站点保存在 `public/audio/deck-the-halls.mp3`，不依赖外部音乐 CDN；原曲未修改。
+- 浏览器不允许页面一打开就自动出声，所以音乐会在第一次点击页面、按键盘或进入场景时开始；音量从 0 平滑淡入到 28%，循环结束会继续播放。若首次自动播放被浏览器拦住，下一次点击或按键会再尝试。
 - 右上角的音符按钮可以开启 / 关闭背景音乐；关闭时淡出并暂停，再开启时从原位置继续淡入。偏好保存在当前浏览器，下次打开仍沿用；按钮会同步显示音符 / 斜杠状态和 `aria-pressed`。
 - 背景音乐和查看器里的视频声音是两条独立音轨；如果同时看带声音的视频，可以点音符按钮关掉背景音乐。
 
@@ -245,7 +245,7 @@ pnpm test         # 手势映射、回忆分配与媒体文件识别单元测试
 │  └─ utils.js                数学与动画工具
 ├─ public/
 │  ├─ models/                 hand_landmarker.task
-│  ├─ audio/                  Snowfall.mp3（CC0 背景音乐）
+│  ├─ audio/                  deck-the-halls.mp3（CC0 背景音乐；snowfall.mp3 留给缓存旧页面）
 │  └─ mediapipe/wasm/         MediaPipe WASM（SIMD 与兼容版）
 ├─ tests/                     node:test 单元测试（手势、回忆分配、媒体文件识别）
 ├─ server.mjs                 零依赖静态服务器
@@ -298,7 +298,7 @@ pnpm test         # 手势映射、回忆分配与媒体文件识别单元测试
 
 ### 背景音乐
 
-- **《Snowfall》— TRG Banks**，来自 [SoundSafari/CC0-1.0-Music](https://github.com/SoundSafari/CC0-1.0-Music) 的 `chosic.com` 目录（[原始文件](<https://github.com/SoundSafari/CC0-1.0-Music/blob/main/chosic.com/TRG_Banks_-_03_-_Snowfall(chosic.com).mp3>)）。仓库采用 [CC0-1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/) 公有领域许可；音频以原样保存为 `public/audio/snowfall.mp3`，未修改。
+- **《Deck The Halls》— Mystery Mammal**，来自 [SoundSafari/Public-Domain-Music](https://huggingface.co/datasets/SoundSafari/Public-Domain-Music) 数据集（[原始文件](https://huggingface.co/datasets/SoundSafari/Public-Domain-Music/blob/main/Mystery%20Mammal%20-%20Deck%20The%20Halls.mp3)）；[Sonvela 曲目页](https://sonvela.site/library/deck-the-halls-mystery-mammal) 列明艺术家、全长 1:29、CC0 1.0 与试听响度。音频以原样保存为 `public/audio/deck-the-halls.mp3`，未修改。上一版《Snowfall》文件保留用于缓存旧页面，不再作为当前配乐。
 
 ### 开源库
 
