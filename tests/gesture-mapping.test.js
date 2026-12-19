@@ -349,6 +349,27 @@ test('palm travel turns the tree; curling the index finger alone does not', () =
   assert.equal(palm.zoom, 1);
 });
 
+test('a pointing hand can also steer with its fingertip without moving the palm', () => {
+  const mapper = new HandGestureMapper(OPTIONS);
+  mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: ONE }), DT);
+  const turned = mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: ONE, indexDx: -0.08 }), DT);
+  assert.equal(turned.mode, 'rotate');
+  closeTo(turned.rotate, 0.08 * TURN_PER_FINGER);
+  assert.equal(turned.zoom, 1);
+});
+
+test('changing between open hand and pointing re-anchors instead of firing a phantom turn', () => {
+  const mapper = new HandGestureMapper(OPTIONS);
+  mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: OPEN }), DT);
+  const switched = mapper.update(
+    makeHand({ x: 0.5, y: 0.5, ratios: ONE, indexDx: -0.08 }),
+    DT,
+  );
+  assert.equal(switched.mode, 'idle');
+  assert.equal(switched.rotate, 0);
+  assert.equal(mapper.pointerAxis, null);
+});
+
 test('bending all four fingertips up or down pans by their average travel', () => {
   const mapper = new HandGestureMapper(OPTIONS);
   mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: OPEN }), DT);

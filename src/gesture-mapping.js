@@ -240,6 +240,7 @@ export class HandGestureMapper {
     const pinkyFolded = otherRatios[2] < this.options.fingerFold;
     const oneFinger = indexOpen && middleFolded && ringFolded && pinkyFolded;
     const twoFinger = indexOpen && middleOpen && ringFolded && pinkyFolded;
+    const zoomPoseType = oneFinger ? 1 : (twoFinger ? 2 : 0);
 
     // "Hand flat" = the palm's long axis is close to horizontal. Hysteresis
     // keeps the pause stable while the hand hovers around the boundary.
@@ -250,16 +251,16 @@ export class HandGestureMapper {
         : handTilt < this.options.horizontalTiltEnter;
     }
 
-    // X follows the palm centre (wrist + the four knuckles), mirrored to match
-    // the selfie preview. Using the palm instead of the index fingertip keeps
-    // horizontal turning independent of finger bends and curl noise. Y follows
-    // the four fingertips relative to the wrist, so moving the whole hand does
-    // not pan; only bending the fingers up/down does.
+    // When pointing with one finger, X follows that fingertip (the easy "point
+    // and slide" turn). With an open/closed/two-finger hand X follows the palm
+    // centre (wrist + four knuckles), so finger bending cannot be mistaken for
+    // turning. Y always follows the four fingertips relative to the wrist, so
+    // moving the whole hand does not pan; only bending the fingers does.
     const indexTip = landmarks[8];
     const indexTargetX = 1 - indexTip.x;
     const palmPoints = [wrist, landmarks[5], landmarks[9], landmarks[13], landmarks[17]];
     const palmX = palmPoints.reduce((sum, point) => sum + point.x, 0) / palmPoints.length;
-    const targetX = 1 - palmX;
+    const targetX = oneFinger ? indexTargetX : 1 - palmX;
     const targetY = (
       landmarks[8].y
       + landmarks[12].y
@@ -278,7 +279,7 @@ export class HandGestureMapper {
       this.lastX = targetX;
       this.lastY = targetY;
       this.motionHistory = [{ t: this.motionClock, x: targetX, y: targetY }];
-      this.zoomPoseType = oneFinger ? 1 : (twoFinger ? 2 : 0);
+      this.zoomPoseType = zoomPoseType;
       return this._result({
         mode: okNow ? 'ok' : 'idle',
         openness: rawOpenness,
@@ -288,6 +289,19 @@ export class HandGestureMapper {
         twoFinger,
         waveTriggered,
       });
+    }
+
+    // A pointing hand reads the fingertip while other poses read the palm.
+    // Re-anchor on a pose change so switching source never fires a phantom
+    // rotation or pan; only movement after the new pose takes effect counts.
+    if (zoomPoseType !== this.zoomPoseType) {
+      this.cursorX = targetX;
+      this.cursorY = targetY;
+      this.lastX = targetX;
+      this.lastY = targetY;
+      this.pointerAxis = null;
+      this._clearRotationSegment();
+      this.motionHistory = [{ t: this.motionClock, x: targetX, y: targetY }];
     }
 
     const w = this.options.cursorSmoothing;
@@ -387,7 +401,6 @@ export class HandGestureMapper {
     // Zoom stillness is tracked separately from navigation movement: small
     // landmark jitter must not keep interrupting a held one/two-finger pose,
     // while a deliberate swipe or finger bend still wins and resets it.
-    const zoomPoseType = oneFinger ? 1 : (twoFinger ? 2 : 0);
     if (zoomPoseType === 0
       || zoomPoseType !== this.zoomPoseType
       || this.handHorizontal

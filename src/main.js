@@ -139,12 +139,11 @@ const LIGHTBOX_ZOOM_MAX = 4;
 /** After a one-finger wave exits the viewer, ignore the trailing wave. */
 const VIEWER_EXIT_COOLDOWN_MS = 450;
 /**
- * Finger travel needed for one rotation stop. This must not depend on the
- * number of scenes/photos: with only four empty scenes the old scene-sized
- * threshold doubled and ordinary left/right swipes produced no movement.
- * Keep the sensitivity the gesture had with eight scenes.
+ * A short deliberate horizontal stroke advances one stop. This is fixed and
+ * independent of how many scenes/photos exist, so sparse photo positions do
+ * not make turning harder.
  */
-const GESTURE_ROTATION_STEP = (TAU / 8) * 0.85;
+const GESTURE_ROTATION_STEP = TAU / 12;
 
 // ---------------------------------------------------------------------------
 // Small UI helpers
