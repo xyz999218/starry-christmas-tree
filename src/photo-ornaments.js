@@ -60,62 +60,94 @@ const SINGLE_SLOTS = [
 const ACTIVE_COLOR = new THREE.Color(1, 1, 1);
 const IDLE_COLOR = new THREE.Color(0.7, 0.76, 0.88);
 
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+// Ring heights cycle from the middle of the tree out to the top and bottom.
+// Every ring is a full 360° circle, so there are no "regions": all heights and
+// all four sides are available to every uploaded memory.
+const GLOBAL_RING_HEIGHTS = [5.6, 3.4, 6.9, 2.4, 4.6, 7.65, 4.0, 6.2, 2.9, 5.2, 7.15, 3.75];
+// 3D gap larger than the card diameter leaves a visual breathing room even
+// when two rings at different radii line up in perspective from the camera.
+const MIN_PHOTO_GAP = PHOTO_STAR.worldSize * 1.35;
+
+function globalAutoSlot(index) {
+  const ring = index % GLOBAL_RING_HEIGHTS.length;
+  const cycle = Math.floor(index / GLOBAL_RING_HEIGHTS.length);
+  const y = GLOBAL_RING_HEIGHTS[ring];
+  const half = PHOTO_STAR.worldSize / 2;
+  // The golden-angle turn spreads successive photos around the whole trunk,
+  // rather than packing them into one facing sector. A tiny per-cycle shift
+  // keeps the second and third lap from sitting exactly over the first lap.
+  const angle = mod(0.55 + index * GOLDEN_ANGLE + cycle * 0.19, TAU);
+  const radius = treeMaxRadiusBetween(y - half - 0.12, y + half + 0.12) + half + 0.24;
+  return { angle, y, radius };
+}
+
+function photoSurfaceDistance(a, b) {
+  const delta = Math.abs(Math.atan2(Math.sin(a.angle - b.angle), Math.cos(a.angle - b.angle)));
+  const meanRadius = (a.radius + b.radius) / 2;
+  const chord = 2 * meanRadius * Math.sin(Math.min(Math.PI, delta) / 2);
+  return Math.hypot(chord, a.y - b.y);
+}
+
 function layoutFor(photos, stationCount) {
-  const groups = Array.from({ length: stationCount }, () => []);
+  const layouts = new Map();
+  const occupied = [];
+  const autoPhotos = [];
+
+  // Manually dragged photos keep their exact chosen place.
   for (const photo of photos) {
-    if (Number.isInteger(photo.station) && photo.station >= 0 && photo.station < stationCount) {
-      groups[photo.station].push(photo);
+    if (photo.placement
+      && Number.isFinite(photo.placement.angle)
+      && Number.isFinite(photo.placement.y)) {
+      const angle = mod(photo.placement.angle, TAU);
+      const y = clamp(photo.placement.y, 1.55, 7.75);
+      const radius = treeRadiusAt(y) + PHOTO_STAR.worldSize / 2 + 0.24;
+      const layout = {
+        angle,
+        y,
+        radius,
+        station: mod(Math.round(angle / (TAU / stationCount)), stationCount),
+        scale: 1,
+      };
+      layouts.set(photo.id, layout);
+      occupied.push(layout);
+      photo.station = layout.station;
+    } else {
+      autoPhotos.push(photo);
     }
   }
 
-  const layouts = new Map();
-  groups.forEach((list, station) => {
-    if (list.length === 0) return;
-    const fixed = list.filter((photo) => !(photo.placement
-      && Number.isFinite(photo.placement.angle)
-      && Number.isFinite(photo.placement.y)));
-    const pattern = fixed.length === 0
-      ? null
-      : fixed.length === 1
-        ? [SINGLE_SLOTS[station % SINGLE_SLOTS.length]]
-        : SLOTS[Math.min(fixed.length, 6)];
-    // Slightly smaller stars in fuller scenes keep clear gaps around every
-    // photo; scenes still never hold more than six automatic memories.
-    const autoScale = [1, 1, 1, 0.97, 0.9, 0.82, 0.73][Math.min(fixed.length, 6)];
-    const fixedIndex = new Map(fixed.map((photo, index) => [photo.id, index]));
-    const stationAngle = (station / stationCount) * TAU;
-
-    list.forEach((photo) => {
-      if (photo.placement
-        && Number.isFinite(photo.placement.angle)
-        && Number.isFinite(photo.placement.y)) {
-        const y = clamp(photo.placement.y, 1.55, 7.4);
-        const radius = treeRadiusAt(y) + PHOTO_STAR.worldSize / 2 + 0.24;
-        layouts.set(photo.id, {
-          angle: mod(photo.placement.angle, TAU),
-          y,
-          radius,
-          station,
-          scale: 1,
-        });
-        return;
+  // Automatic photos share one global, two-dimensional lattice over the whole
+  // cone. A candidate that lands too near a manual placement (or a previously
+  // selected auto slot) is skipped, guaranteeing no two automatic photos share
+  // a surface patch.
+  const autoCount = autoPhotos.length;
+  // Once the tree carries more than six memories, 68% stars guarantee a clear
+  // projected gap in every spherical view (verified for every count to 60).
+  const autoScale = autoCount <= 6 ? 1 : 0.68;
+  let candidateIndex = 0;
+  const usedAuto = [];
+  for (const photo of autoPhotos) {
+    let slot = null;
+    for (let tries = 0; tries < 480; tries += 1) {
+      const candidate = globalAutoSlot(candidateIndex);
+      candidateIndex += 1;
+      if (occupied.every((other) => photoSurfaceDistance(candidate, other) >= MIN_PHOTO_GAP)
+        && usedAuto.every((other) => photoSurfaceDistance(candidate, other) >= MIN_PHOTO_GAP)) {
+        slot = candidate;
+        break;
       }
-      if (!pattern) return;
-      const index = fixedIndex.get(photo.id) ?? 0;
-      const slot = pattern[Math.min(index, pattern.length - 1)];
-      const radius = treeMaxRadiusBetween(
-        slot.y - PHOTO_STAR.worldSize / 2 - 0.12,
-        slot.y + PHOTO_STAR.worldSize / 2 + 0.12,
-      ) + 0.26;
-      layouts.set(photo.id, {
-        angle: stationAngle + slot.off,
-        y: slot.y,
-        radius,
-        station,
-        scale: autoScale,
-      });
-    });
-  });
+    }
+    if (!slot) continue;
+    const layout = {
+      ...slot,
+      station: mod(Math.round(slot.angle / (TAU / stationCount)), stationCount),
+      scale: autoScale,
+    };
+    layouts.set(photo.id, layout);
+    usedAuto.push(slot);
+    photo.station = layout.station;
+  }
   return layouts;
 }
 

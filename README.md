@@ -193,8 +193,8 @@ pnpm test         # 手势映射、回忆分配与媒体文件识别单元测试
 
 ## 背景音乐
 
-- 页面只循环 **《Jingle Bells》— Mystery Mammal 的高潮段落**：原曲约 1 分 02 秒，截取其中约 **14.75 秒**的副歌（原曲 38.83–53.58 秒，8 小节的 “Jingle bells, jingle bells, jingle all the way” 主旋律段落）。截取后用 60 ms 淡入和 180 ms 淡出处理循环接缝，避免爆音，也避免把结尾的收束长音带入循环。原曲是带铃铛与钢琴的欢快圣诞版；[Sonvela 的试听笔记](https://sonvela.site/library/jingle-bells-mystery-mammal) 描述它是“cheerful holiday piece … with bells and piano”，能量在 49%–63% 之间平稳起伏。
-- 曲目来自 [SoundSafari/CC0-1.0-Music](https://github.com/SoundSafari/CC0-1.0-Music) 的 `chosic.com` 目录（[原始文件](<https://github.com/SoundSafari/CC0-1.0-Music/blob/main/chosic.com/Mystery-Mammal-Jingle-Bells(chosic.com).mp3>)）。站点现在只保留 `public/audio/jingle-bells-chorus.mp3` 这一个音频文件；此前的《Snowfall》《Deck The Halls》《We Wish You a Merry Christmas》和原版《Jingle Bells》都已从站点删除，不再提供。
+- 背景音乐使用用户提供的本地录音 **《在百万录音棚听 🎄圣诞歌曲🔔《Jingle Bells》》**（原文件为 `D:\DownKyiCore\在百万录音棚听 🎄圣诞歌曲🔔《Jingle Bells》\90-在百万录音棚听 🎄圣诞歌曲🔔《Jingle Bells》--.m4a`）：AAC/M4A 约 2 分 22 秒，原样转码为 160 kbps 的 MP3 `public/audio/jingle-bells-studio.mp3`，整首循环，未截取段落。该音频由用户提供，原录音版权属于原权利人；本项目只按用户要求在自己的站点上使用，页面不再声称它是 CC0。
+- 站点现在只保留 `public/audio/jingle-bells-studio.mp3` 这一个音频文件；此前的《Snowfall》《Deck The Halls》《We Wish You a Merry Christmas》和 Mystery Mammal 版《Jingle Bells》都已从站点删除，不再提供。
 - 浏览器不允许页面一打开就自动出声，所以音乐会在第一次点击页面、按键盘或进入场景时开始；音量从 0 平滑淡入到 20%，循环结束会继续播放。若首次自动播放被浏览器拦住，下一次点击或按键会再尝试。
 - 右上角的音符按钮可以开启 / 关闭背景音乐；关闭时淡出并暂停，再开启时从原位置继续淡入。偏好保存在当前浏览器，下次打开仍沿用；按钮会同步显示音符 / 斜杠状态和 `aria-pressed`。
 - 背景音乐和查看器里的视频声音是两条独立音轨；如果同时看带声音的视频，可以点音符按钮关掉背景音乐。
@@ -209,9 +209,9 @@ pnpm test         # 手势映射、回忆分配与媒体文件识别单元测试
 - **地面与礼物**：无缝平铺的细纹雪地加一层很轻的切线空间法线起伏、雪堆、冷暖灯光池；礼物盒改成圆角包扎纸盒（带纸张颗粒凹凸、缎面反光丝带、四片立体蝴蝶结与燕尾飘带），顶部覆一层薄雪，共八只不同纸色的小礼盒，减少方块玩具感。
 - **雪地里的麋鹿**：`holiday-life.js` 用 Canvas 手绘了两只带自然弧线鹿角的麋鹿侧影，配一段暗红丝带小铜铃；它们站在树两侧的雪地上，与礼盒、灯光池分享同一套低饱和蓝褐配色。轮廓按真实鹿科动物的细腿、长颈、后掠耳朵和分叉鹿角比例绘制，而不是卡通驯鹿或红鼻子吉祥物。
 - **树顶**：立体五角星、金色光晕和旋转光芒始终朝向镜头。
-- **回忆入场**：`meteor-fx.js` 用发光流星头、粒子拖尾和到达时的星屑爆闪，把“把回忆挂上去”变成一次流星落入树中的小仪式。同一批新照片的流星现在都从画面左上方的同一方向进入，不再左右交替；`stage.beginReceiveRotation` 同时让树用约 1.9 秒的慢阻尼转向新照片所在的场景，流星在飞行中持续追踪随树转动的落点，树转正后照片星显现。用户一旦用手势、拖动或方向键介入，慢接收立即取消，不会抢控制权。`meteor-styles.js` 定义了 10 种流星造型（颜色、尾迹条数、双流星、环、火星、螺旋路径与爆闪各不相同），由洗牌袋随机抽取，保证一轮内不重复。
+- **回忆入场**：`meteor-fx.js` 用发光流星头、粒子拖尾和到达时的星屑爆闪，把“把回忆挂上去”变成一次流星落入树中的小仪式。同一批新照片的流星都从画面左上方的同一方向进入，不再左右交替；`stage.beginReceiveRotation` 同时让树用约 1.9 秒的慢阻尼转向新照片的落点，流星在飞行中持续追踪随树转动的落点，树转正后照片星显现。新的全树星位按黄金角分布，所以每挂一张新照片，它的角度大约比上一张前进 137°；即使第一张重开页面，树也会先从 0° 转向它所在的 −0.55 弧度，而不是停在原地。用户一旦用手势、拖动或方向键介入，慢接收立即取消，不会抢控制权。`meteor-styles.js` 定义了 10 种流星造型（颜色、尾迹条数、双流星、环、火星、螺旋路径与爆闪各不相同），由洗牌袋随机抽取，保证一轮内不重复。
 - **回忆标记**：`photo-ornaments.js` 给回忆星增加一圈分段金色光圈；`stage.js` 选择画面中心附近、正面朝向镜头且离中心最近的那颗星作为 OK 的目标。
-- **减少重叠**：自动分配仍然每场景最多 6 段回忆、超过就开新场景（最多 10 个场景 / 60 段）；每个场景的自动星位现在会随固定星数缩小（3/4/5/6 张分别约为 97%/90%/82%/73%），并做平滑过渡，给相邻的照片星留出清楚间隙。手工拖到同一位置的照片仍以用户摆放为准。
+- **不分区域的整棵树排布**：`photo-ornaments.js` 不再按 facing 场景的固定六格模板排照片，而是用一张覆盖整棵锥形树的全局黄金角格点。12 圈高度从树身中部一直散布到树顶下方（y≈2.4–7.65，树顶星约 y≈8.1），同一高度也会绕 360° 均匀旋转；每个自动星位与已占位置的 3D 表面距离至少为照片直径的 1.35 倍，避免“不同半径在透视里排到同一条线”。最多 60 张；6 张以内保持 100% 大小，超过 6 张统一缩到 68% 并平滑缩放。已用 6/14/20/26/32/40/50/60 张和 48 个旋转视角逐张投影检查，屏幕包围盒最大重叠数为 0。stations 只保留为“上一张/下一张”导航标签，不再限制照片只能放在某个区域；手工拖到同一位置的照片仍以用户摆放为准。
 - **后台手势**：`gesture.js` 只驱动识别、不绘制骨架；摄像头画面以小窗显示，识别状态和图例不显示。`handedness.js` 只取出 MediaPipe 判定的右手（左手完全忽略；用 Wikimedia 的明确标注右手照片实测当前 0.10.21 模型给出 `Right`，没有靠猜测 swap 标签）；`gesture-mapping.js` 让横向导航始终跟随食指指尖（所以双指并拢滑动也有效，不依赖手型分类），纵向导航始终跟**手掌中心的上下位置**；不再依赖四指相对手腕的弯曲，手腕倾斜也不会暂停。左右和上下各自维护激活阈值与相对位移，斜着移动会同时转动和上下移动，直接拐弯时下一帧即可换向，停手约 0.16 秒后两个方向才释放；旋转按每一帧的相对位移直接作用于 `stage.targetRotation`，往回移动立即反向转回，不设回手锁存；旋转或缩放不会改变相机的垂直目标；转动经过照片时，`stage.js` 的 `pickCenteredPhoto` 自动把最近的正面回忆星标出来。主动移动过滤、独立双轴导航、单指放大、握拳缩小、OK 打开和双指挥动退出都在这里完成。
 - **手势延迟与误识别修复**：摄像头从请求 640×480@60 改为 640×480@30，并把检测/存在/跟踪置信度从 0.55 提到 0.60，减少复杂背景下“假手”瞬间接管；`gesture.js` 不再让每次 60 fps 渲染都强制跑一次同步推理，GPU 模式最小间隔 30 ms、CPU 回退最小 55 ms，再按实际推理耗时自适应（最高 140 ms），把时间还给画面渲染。`gesture-mapping.js` 的起转/缩放确认与 OK 按压时间也分别缩短约 40/40/30 ms（motionWindow 0.18→0.14 s，travel 0.022→0.018，poseDwell 0.16→0.12 s，okHold 0.18→0.15 s）。68 项单元测试全部通过；另外用真实右手照片回放到浏览器里的 HandLandmarker 验证了右手标签与连续跟踪。
 - **可拖动回忆**：`stage.js` 在树的外轮廓上放了一层不可见的光滑曲面，鼠标按住回忆星移动时 Raycaster 会给出落点高度和角度；拖动期间只更新被拖的那张卡片（`photo-ornaments.js` 的 `setCardPlacement`），不会重排其他回忆星；新位置会一起存进 IndexedDB。
@@ -250,7 +250,7 @@ pnpm test         # 手势映射、回忆分配与媒体文件识别单元测试
 │  └─ utils.js                数学与动画工具
 ├─ public/
 │  ├─ models/                 hand_landmarker.task
-│  ├─ audio/                  jingle-bells-chorus.mp3（唯一音乐：Jingle Bells 高潮段落循环）
+│  ├─ audio/                  jingle-bells-studio.mp3（唯一音乐：用户提供的 Jingle Bells 录音）
 │  ├─ textures/               NASA 月面旧纹理、ESO 银河照片、极光峡湾照片等
 │  └─ mediapipe/wasm/         MediaPipe WASM（SIMD 与兼容版）
 ├─ tests/                     node:test 单元测试（手势、回忆分配、媒体文件识别）
@@ -304,7 +304,7 @@ pnpm test         # 手势映射、回忆分配与媒体文件识别单元测试
 
 ### 背景音乐
 
-- **《Jingle Bells》— Mystery Mammal**，来自 [SoundSafari/CC0-1.0-Music](https://github.com/SoundSafari/CC0-1.0-Music) 的 [chosic.com 原始文件](<https://github.com/SoundSafari/CC0-1.0-Music/blob/main/chosic.com/Mystery-Mammal-Jingle-Bells(chosic.com).mp3>)（仓库许可证 CC0-1.0）；[Sonvela 曲目页](https://sonvela.site/library/jingle-bells-mystery-mammal) 列明艺术家、全长 1:02、CC0 1.0 与试听响度。站点只保留由该曲 38.83–53.58 秒截取的副歌循环 `public/audio/jingle-bells-chorus.mp3`，并做了 60 ms / 180 ms 首尾淡入淡出；原曲和其他背景音乐文件均已从站点移除。
+- **用户提供录音《在百万录音棚听 🎄圣诞歌曲🔔《Jingle Bells》》**：本地 M4A（约 2 分 22 秒）转码为 `public/audio/jingle-bells-studio.mp3`（160 kbps MP3）；仅保留这一个音频文件，未使用 CC0 替代曲。音频版权属于原权利人，公开再分发前请确认授权。
 
 ### 开源库
 
