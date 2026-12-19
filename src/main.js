@@ -232,7 +232,7 @@ function updateZoomUi(scale) {
 }
 
 // ---------------------------------------------------------------------------
-// Background music: CC0 "Jingle Bells", Mystery Mammal (see README)
+// Background music: the chorus loop from CC0 "Jingle Bells" by Mystery Mammal (see README)
 // ---------------------------------------------------------------------------
 
 const MUSIC_VOLUME = 0.2;
