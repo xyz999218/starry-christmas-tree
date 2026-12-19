@@ -26,6 +26,12 @@ import {
   loadVideoBlob,
   savePhotoRecord,
 } from './photo-store.js';
+import {
+  MAX_GIFT_FILE_BYTES,
+  createGiftPackage,
+  parseGiftPackage,
+  suggestedGiftFilename,
+} from './gift-package.js';
 import { TAU, clamp, mod } from './utils.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -37,7 +43,9 @@ const dom = {
   entranceError: $('#entrance-error'),
   enterCamera: $('#enter-camera'),
   enterBrowse: $('#enter-browse'),
+  enterGift: $('#enter-gift'),
   btnUpload: $('#btn-upload'),
+  btnGift: $('#btn-gift'),
   btnManage: $('#btn-manage'),
   btnFullscreen: $('#btn-fullscreen'),
   fileInput: $('#file-input'),
@@ -87,6 +95,19 @@ const dom = {
   manageCancel: $('#manage-cancel'),
   manageSelectAll: $('#manage-select-all'),
   manageDelete: $('#manage-delete'),
+  giftModal: $('#gift-modal'),
+  giftClose: $('#gift-close'),
+  giftCancel: $('#gift-cancel'),
+  giftSummary: $('#gift-summary'),
+  giftExport: $('#gift-export'),
+  giftExportStatus: $('#gift-export-status'),
+  giftImport: $('#gift-import'),
+  giftFileInput: $('#gift-file-input'),
+  giftName: $('#gift-name'),
+  giftTo: $('#gift-to'),
+  giftFrom: $('#gift-from'),
+  giftMessage: $('#gift-message'),
+  giftNote: $('#gift-note'),
   dropOverlay: $('#drop-overlay'),
   toast: $('#toast'),
   fatal: $('#fatal'),
@@ -113,6 +134,9 @@ const state = {
   gestureCooldownUntil: 0,
   manageSelection: new Set(),
   manageOpen: false,
+  giftOpen: false,
+  giftBusy: false,
+  giftMeta: null,
   uploadBusy: false,
   persistFailed: false,
   hintDismissed: false,
@@ -137,6 +161,7 @@ const LIGHTBOX_ZOOM_MAX = 4;
 const VIEWER_EXIT_COOLDOWN_MS = 450;
 /** One click of the left/right controls turns the tree by a fixed arc. */
 const TURN_BUTTON_STEP = TAU / 16;
+const GIFT_META_STORAGE_KEY = 'starry-night-gift-meta-v1';
 
 // ---------------------------------------------------------------------------
 // Small UI helpers
@@ -172,6 +197,7 @@ function startHintTimer() {
 function updateCountsUi() {
   const count = state.photos.length;
   dom.photoCount.textContent = `${count} 颗回忆星`;
+  renderGiftNote();
 }
 
 function updateZoomUi(scale) {
@@ -225,7 +251,7 @@ function handlePhotoMove(photoId, placement, final) {
 
 function setStageInteractionEnabled() {
   if (!stage) return;
-  stage.setInputEnabled(!state.entranceOpen && !state.lightboxPhotoId && !state.manageOpen);
+  stage.setInputEnabled(!state.entranceOpen && !state.lightboxPhotoId && !state.manageOpen && !state.giftOpen);
 }
 
 // ---------------------------------------------------------------------------
@@ -328,6 +354,292 @@ function closeManageModal({ restoreFocus = true } = {}) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Gift packages: export this whole tree, or receive someone else's tree
+// ---------------------------------------------------------------------------
+
+function readStoredGiftMeta() {
+  try {
+    const raw = window.localStorage.getItem(GIFT_META_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    const meta = {
+      title: typeof parsed.title === 'string' ? parsed.title.trim().slice(0, 40) : '',
+      from: typeof parsed.from === 'string' ? parsed.from.trim().slice(0, 24) : '',
+      to: typeof parsed.to === 'string' ? parsed.to.trim().slice(0, 24) : '',
+      message: typeof parsed.message === 'string' ? parsed.message.trim().slice(0, 180) : '',
+    };
+    return meta.title || meta.from || meta.to || meta.message ? meta : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredGiftMeta(meta) {
+  try {
+    if (!meta) window.localStorage.removeItem(GIFT_META_STORAGE_KEY);
+    else window.localStorage.setItem(GIFT_META_STORAGE_KEY, JSON.stringify(meta));
+  } catch {
+    // Private browsing can disable localStorage; the gift file itself still works.
+  }
+}
+
+function clearGiftMeta() {
+  state.giftMeta = null;
+  writeStoredGiftMeta(null);
+  renderGiftNote();
+}
+
+function renderGiftNote() {
+  if (!dom.giftNote) return;
+  const meta = state.giftMeta;
+  if (!meta || state.photos.length === 0
+    || (!meta.title && !meta.from && !meta.to && !meta.message)) {
+    dom.giftNote.replaceChildren();
+    dom.giftNote.classList.add('is-hidden');
+    return;
+  }
+  const header = meta.from || meta.to
+    ? `${meta.from || '一位朋友'} 送给 ${meta.to || '你'}`
+    : (meta.title || '星夜礼物');
+  const message = meta.message || (meta.from || meta.to ? meta.title : '');
+  dom.giftNote.replaceChildren();
+  const strong = document.createElement('strong');
+  strong.textContent = header;
+  dom.giftNote.append(strong);
+  if (message) {
+    const span = document.createElement('span');
+    span.textContent = message;
+    dom.giftNote.append(span);
+  }
+  dom.giftNote.classList.remove('is-hidden');
+}
+
+function syncGiftForm() {
+  const meta = state.giftMeta || {};
+  dom.giftName.value = meta.title || '';
+  dom.giftTo.value = meta.to || '';
+  dom.giftFrom.value = meta.from || '';
+  dom.giftMessage.value = meta.message || '';
+  const count = state.photos.length;
+  dom.giftSummary.textContent = count === 0
+    ? '这棵树现在还没有回忆。先挂上照片或视频，再回来把它包成礼物吧。'
+    : `当前有 ${count} 段回忆：照片、视频原文件、位置和标题都会装进礼物文件。`;
+  dom.giftExport.textContent = count > 0 ? `保存礼物文件 (${count} 段回忆)` : '保存礼物文件';
+  dom.giftExportStatus.textContent = '';
+}
+
+function setGiftBusy(busy, message = null) {
+  state.giftBusy = busy;
+  dom.giftExport.disabled = busy;
+  dom.giftImport.disabled = busy;
+  if (message !== null) dom.giftExportStatus.textContent = message;
+}
+
+function openGiftModal() {
+  if (state.entranceOpen) return;
+  if (state.lightboxPhotoId) closeLightbox({ restoreFocus: false });
+  if (state.manageOpen) closeManageModal({ restoreFocus: false });
+  state.giftOpen = true;
+  syncGiftForm();
+  dom.giftModal.classList.add('is-open');
+  dom.giftModal.setAttribute('aria-hidden', 'false');
+  setStageInteractionEnabled();
+  resetGestureRotationBudget();
+  window.requestAnimationFrame(() => {
+    dom.giftClose.focus({ preventScroll: true });
+  });
+}
+
+function closeGiftModal({ restoreFocus = true } = {}) {
+  if (!state.giftOpen) return;
+  if (state.giftBusy) return;
+  state.giftOpen = false;
+  dom.giftModal.classList.remove('is-open');
+  dom.giftModal.setAttribute('aria-hidden', 'true');
+  setStageInteractionEnabled();
+  if (restoreFocus && dom.btnGift && document.contains(dom.btnGift)) {
+    dom.btnGift.focus({ preventScroll: true });
+  }
+}
+
+function giftFormMeta() {
+  return {
+    title: dom.giftName.value.trim().slice(0, 40),
+    from: dom.giftFrom.value.trim().slice(0, 24),
+    to: dom.giftTo.value.trim().slice(0, 24),
+    message: dom.giftMessage.value.trim().slice(0, 180),
+  };
+}
+
+async function exportGift() {
+  if (state.giftBusy) return;
+  if (state.photos.length === 0) {
+    dom.giftExportStatus.textContent = '这棵树还是空的，先挂几张照片或视频再送出去吧。';
+    return;
+  }
+  const meta = giftFormMeta();
+  setGiftBusy(true, '正在把照片、视频和祝福装进礼物…');
+  try {
+    const videoBytes = new Map();
+    for (const photo of state.photos) {
+      if (photo.kind !== 'video') continue;
+      let blob = photo.videoBlob;
+      if (!(blob instanceof Blob)) blob = await loadVideoBlob(photo.id);
+      if (!(blob instanceof Blob)) {
+        throw new Error(`视频「${photo.caption || '未命名'}」没有找到原文件`);
+      }
+      videoBytes.set(photo.id, {
+        bytes: new Uint8Array(await blob.arrayBuffer()),
+        type: blob.type || 'video/mp4',
+      });
+    }
+    const archive = createGiftPackage({
+      photos: state.photos,
+      stationCount: state.stationCount,
+      meta,
+      videoBytes,
+    });
+    const filename = suggestedGiftFilename(meta);
+    const blob = new Blob([archive], { type: 'application/zip' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.style.display = 'none';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    state.giftMeta = meta;
+    writeStoredGiftMeta(meta);
+    renderGiftNote();
+    dom.giftExportStatus.textContent = `已保存礼物文件（${state.photos.length} 段回忆）。把它发给${meta.to || '对方'}吧。`;
+    showToast(`礼物文件已保存 · ${state.photos.length} 段回忆`, 4200);
+  } catch (error) {
+    const message = error?.message || '礼物打包失败';
+    dom.giftExportStatus.textContent = message;
+    showToast(message, 4600);
+  } finally {
+    setGiftBusy(false);
+  }
+}
+
+function pickGiftFile() {
+  if (state.giftBusy) return;
+  dom.giftFileInput.value = '';
+  dom.giftFileInput.click();
+}
+
+async function replaceTreeWithGift(gift) {
+  const prepared = [];
+  let failed = 0;
+  for (const record of gift.photos) {
+    if (prepared.length >= MAX_PHOTOS) {
+      failed += 1;
+      continue;
+    }
+    try {
+      const image = await loadImage(record.src);
+      const candidate = {
+        ...record,
+        image,
+        sample: false,
+        kind: record.kind === 'video' ? 'video' : 'photo',
+        caption: cleanCaption(record.caption || '') || '我们的回忆',
+      };
+      if (candidate.kind === 'video' && record.videoBlob instanceof Blob) {
+        candidate.videoBlob = record.videoBlob;
+      }
+      prepared.push(candidate);
+    } catch {
+      failed += 1;
+    }
+  }
+  if (prepared.length === 0 && gift.photos.length > 0) {
+    throw new Error('礼物里的图片都读不出来，当前这棵树没有改变');
+  }
+
+  if (state.lightboxPhotoId) closeLightbox({ restoreFocus: false });
+  if (state.manageOpen) closeManageModal({ restoreFocus: false });
+  for (const old of state.photos) {
+    if (old.videoUrl) {
+      URL.revokeObjectURL(old.videoUrl);
+      old.videoUrl = null;
+    }
+    if (!old.sample) await deletePhotoRecord(old.id).catch(() => {});
+  }
+  state.photos = [];
+  state.selectedPhotoId = null;
+  stage?.setSelectedPhoto(null);
+  updateGestureSelectionUi();
+  state.stationCount = Math.max(MIN_STATIONS, Math.min(10, Number.isInteger(gift.stationCount) ? gift.stationCount : MIN_STATIONS));
+
+  const usedIds = new Set();
+  for (const candidate of prepared) {
+    if (!candidate.id || usedIds.has(candidate.id)) candidate.id = newId('gift');
+    usedIds.add(candidate.id);
+    const placed = placeLoadedPhoto(candidate, state.photos, state.stationCount);
+    if (!placed) {
+      failed += 1;
+      continue;
+    }
+    state.photos.push(placed.photo);
+    state.stationCount = placed.stationCount;
+    if (!await persistPhoto(placed.photo)) state.persistFailed = true;
+  }
+
+  state.giftMeta = gift.meta
+    && (gift.meta.title || gift.meta.from || gift.meta.to || gift.meta.message)
+    ? { ...gift.meta }
+    : null;
+  writeStoredGiftMeta(state.giftMeta);
+  refreshPhotos({ focusStation: 0, animated: false });
+  return { added: state.photos.length, failed };
+}
+
+async function handleGiftFileInput() {
+  const file = dom.giftFileInput.files?.[0];
+  if (!file || state.giftBusy) return;
+  setGiftBusy(true, '正在读取礼物文件…');
+  try {
+    if (file.size > MAX_GIFT_FILE_BYTES) throw new Error('礼物文件太大，无法在这台设备上打开');
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const gift = parseGiftPackage(bytes);
+    if (state.photos.length > 0) {
+      const proceed = window.confirm(
+        `收下这份礼物会替换树上现有的 ${state.photos.length} 段回忆。\n\n如果现有的树也要留着，请先取消并保存一份自己的礼物文件。\n\n继续收下吗？`,
+      );
+      if (!proceed) {
+        dom.giftExportStatus.textContent = '已取消，当前这棵树没有改变。';
+        return;
+      }
+    }
+    dom.giftExportStatus.textContent = `正在把 ${gift.photos.length} 段回忆挂上树…`;
+    const result = await replaceTreeWithGift(gift);
+    setGiftBusy(false);
+    closeGiftModal({ restoreFocus: false });
+    const note = gift.meta.message || gift.meta.title;
+    showToast(
+      result.failed > 0
+        ? `礼物收下了，但有 ${result.failed} 段回忆没能读取`
+        : (note ? `收到礼物：${note}` : '礼物收下了，星星都挂好了'),
+      5200,
+    );
+  } catch (error) {
+    const message = error?.message || '礼物文件打不开';
+    dom.giftExportStatus.textContent = message;
+    setGiftBusy(false);
+    showToast(message, 4600);
+  } finally {
+    state.giftBusy = false;
+    dom.giftExport.disabled = false;
+    dom.giftImport.disabled = false;
+    dom.giftFileInput.value = '';
+  }
+}
+
 function deleteSelectedPhotos() {
   const ids = new Set(state.manageSelection);
   if (ids.size === 0) return;
@@ -343,6 +655,7 @@ function deleteSelectedPhotos() {
   }
   state.photos = state.photos.filter((photo) => !ids.has(photo.id));
   state.stationCount = trimTrailingEmptyStations(state.photos, state.stationCount);
+  if (state.photos.length === 0) clearGiftMeta();
   state.manageSelection.clear();
   if (state.selectedPhotoId && ids.has(state.selectedPhotoId)) {
     state.selectedPhotoId = null;
@@ -660,7 +973,7 @@ function resetGestureRotationBudget() {
 }
 
 function handleGestureFrame(gesture) {
-  if (state.manageOpen) {
+  if (state.manageOpen || state.giftOpen) {
     resetGestureRotationBudget();
     setGestureStatus(gesture);
     return;
@@ -1312,6 +1625,20 @@ function setupEventListeners() {
     if (event.target === dom.manageModal) closeManageModal();
   });
 
+  dom.btnGift.addEventListener('click', openGiftModal);
+  dom.enterGift.addEventListener('click', () => {
+    if (state.entranceOpen) dismissEntrance();
+    openGiftModal();
+  });
+  dom.giftClose.addEventListener('click', () => closeGiftModal());
+  dom.giftCancel.addEventListener('click', () => closeGiftModal());
+  dom.giftModal.addEventListener('click', (event) => {
+    if (event.target === dom.giftModal) closeGiftModal();
+  });
+  dom.giftExport.addEventListener('click', exportGift);
+  dom.giftImport.addEventListener('click', pickGiftFile);
+  dom.giftFileInput.addEventListener('change', handleGiftFileInput);
+
   dom.btnFullscreen.addEventListener('click', toggleFullscreen);
   document.addEventListener('fullscreenchange', () => {
     const active = Boolean(document.fullscreenElement);
@@ -1360,6 +1687,14 @@ function handleGlobalKeydown(event) {
       || target.tagName === 'TEXTAREA'
       || target.isContentEditable
       || target === dom.lightboxVideo);
+
+  if (state.giftOpen) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeGiftModal();
+    }
+    return;
+  }
 
   if (state.manageOpen) {
     if (event.key === 'Escape') {
@@ -1479,6 +1814,7 @@ function handleDrop(event) {
   event.preventDefault();
   dragDepth = 0;
   document.body.classList.remove('is-dragging');
+  if (state.giftOpen || state.manageOpen) return;
   if (event.dataTransfer.files && event.dataTransfer.files.length > 0) {
     handleFiles(event.dataTransfer.files);
   }
@@ -1519,6 +1855,7 @@ function startRenderLoop() {
 
 async function init() {
   await loadInitialPhotos();
+  state.giftMeta = readStoredGiftMeta();
   // Keep the station count chosen by the empty/saved-photo loader; the Stage
   // constructor's initial station callback must not replace it with its default.
   const initialStationCount = state.stationCount;
@@ -1585,6 +1922,12 @@ async function init() {
       openManageModal,
       closeManageModal,
       deleteSelectedPhotos,
+      openGiftModal,
+      closeGiftModal,
+      exportGift,
+      pickGiftFile,
+      handleGiftFileInput,
+      replaceTreeWithGift,
       zoomLightboxBy,
       panLightboxByNormalized,
       handleGestureFrame,

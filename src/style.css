@@ -1505,6 +1505,166 @@ body.gesture-background .stage-hint {
   font-size: 13px;
 }
 
+/* Gift package                                                               */
+
+.gift-note {
+  max-width: 330px;
+  margin: 12px 0 0;
+  padding-left: 12px;
+  border-left: 1px solid rgba(244, 208, 141, 0.32);
+  color: rgba(255, 228, 184, 0.78);
+  font-size: 12px;
+  line-height: 1.75;
+  white-space: pre-line;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.4);
+}
+
+.gift-note strong {
+  display: block;
+  color: #ffdfaa;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+}
+
+.gift-card {
+  width: min(900px, 100%);
+}
+
+.gift-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.gift-send,
+.gift-receive {
+  padding: 22px 28px;
+}
+
+.gift-receive {
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.018);
+}
+
+.gift-body h3 {
+  margin: 0 0 8px;
+  color: #fff2db;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.gift-body p {
+  margin: 0 0 12px;
+  color: rgba(226, 233, 255, 0.68);
+  font-size: 12.5px;
+  line-height: 1.8;
+}
+
+.gift-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 14px 0 16px;
+}
+
+.gift-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: rgba(255, 224, 176, 0.72);
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+}
+
+.gift-fields input,
+.gift-fields textarea {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  outline: none;
+  background: rgba(2, 6, 18, 0.56);
+  color: #fff5e5;
+  font: inherit;
+  font-size: 12.5px;
+  letter-spacing: normal;
+  resize: vertical;
+}
+
+.gift-fields input:focus,
+.gift-fields textarea:focus {
+  border-color: rgba(244, 208, 141, 0.65);
+  box-shadow: 0 0 0 3px rgba(244, 208, 141, 0.1);
+}
+
+.gift-message-label {
+  grid-column: 1 / -1;
+}
+
+.gift-body .gift-message-label textarea {
+  min-height: 58px;
+}
+
+.gift-status {
+  min-height: 1.4em;
+  margin: 10px 0 0 !important;
+  color: rgba(255, 224, 176, 0.82) !important;
+  font-size: 11.5px !important;
+}
+
+.gift-receive code {
+  color: #ffe1a7;
+  font-size: 11px;
+}
+
+.gift-body .gift-hint {
+  padding: 10px 12px;
+  border: 1px solid rgba(244, 208, 141, 0.12);
+  border-radius: 12px;
+  background: rgba(244, 208, 141, 0.06);
+}
+
+.gift-chain {
+  margin-top: 12px !important;
+}
+
+.gift-chain strong {
+  display: block;
+  margin-bottom: 3px;
+  color: #ffe2b3;
+  font-weight: 500;
+}
+
+.gift-foot {
+  align-items: center;
+}
+
+.gift-foot-note {
+  flex: 1;
+  margin: 0;
+  color: rgba(226, 233, 255, 0.52);
+  font-size: 11px;
+  line-height: 1.65;
+}
+
+.gift-foot .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+#btn-gift {
+  color: #ffdca6;
+}
+
+.gift-card .btn[disabled] {
+  cursor: wait;
+  opacity: 0.55;
+}
+
 .lightbox {
   position: absolute;
   inset: 0;
@@ -2612,6 +2772,36 @@ body.is-dragging .drop-overlay {
   .manage-foot .btn {
     padding: 8px 12px;
     font-size: 12px;
+  }
+
+  .gift-body {
+    grid-template-columns: 1fr;
+  }
+
+  .gift-send,
+  .gift-receive {
+    padding: 16px 18px;
+  }
+
+  .gift-receive {
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    border-left: 0;
+  }
+
+  .gift-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .gift-foot {
+    align-items: flex-start;
+  }
+
+  .gift-foot-note {
+    flex-basis: 100%;
+  }
+
+  .gift-foot .btn {
+    margin-left: auto;
   }
 }
 

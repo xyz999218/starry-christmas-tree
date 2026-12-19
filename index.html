@@ -78,6 +78,14 @@
             </svg>
             <span>添加回忆</span>
           </button>
+          <button id="btn-gift" class="round-btn gift-btn" type="button" title="送礼物 / 收礼物" aria-label="送礼物或收礼物">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3.5" y="8" width="17" height="12.5" rx="2" />
+              <path d="M3.5 12.2h17M12 8v12.5" />
+              <path d="M12 8C9.4 8 7 7.1 7 5.2S8.6 2.8 10.1 3.7 12 8 12 8Zm0 0c2.6 0 5-.9 5-2.8s-1.6-2.4-3.1-1.5S12 8 12 8Z" />
+              <path d="M8.2 20.5h7.6" />
+            </svg>
+          </button>
           <button id="btn-manage" class="round-btn" type="button" title="批量管理回忆" aria-label="批量管理回忆">
             <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M4 7h16" />
@@ -104,6 +112,7 @@
           <p class="memory-meta">
             <span id="photo-count">0 颗回忆星</span>
           </p>
+          <p id="gift-note" class="gift-note is-hidden"></p>
         </section>
       </div>
 
@@ -235,6 +244,7 @@
               <span>开启手势 · 进入星海</span>
             </button>
             <button id="enter-browse" class="btn btn-ghost" type="button">先逛逛</button>
+            <button id="enter-gift" class="btn btn-ghost" type="button">收下一份礼物</button>
           </div>
           <p id="entrance-error" class="entrance-error is-hidden" role="alert"></p>
           <ul class="entrance-features">
@@ -321,6 +331,54 @@
           </footer>
         </div>
       </div>
+
+      <div id="gift-modal" class="manage-modal gift-modal" role="dialog" aria-modal="true" aria-labelledby="gift-title" aria-hidden="true">
+        <div class="manage-card gift-card">
+          <header class="manage-head">
+            <div>
+              <p class="eyebrow"><span></span> 把星夜当作礼物</p>
+              <h2 id="gift-title">送出一棵圣诞树</h2>
+              <p id="gift-summary" class="manage-summary"></p>
+            </div>
+            <button id="gift-close" class="lb-close manage-close" type="button" aria-label="关闭礼物面板">×</button>
+          </header>
+          <div class="gift-body">
+            <section class="gift-send">
+              <h3>包成一份礼物</h3>
+              <p>照片、视频、树上的位置和每一句祝福都会装进一个文件。你不需要让电脑一直开着；对方收下后，看到的就是你装扮好的这棵树，也能继续挂自己的照片和视频。</p>
+              <div class="gift-fields">
+                <label>礼物名字
+                  <input id="gift-name" type="text" maxlength="40" placeholder="星夜礼物" autocomplete="off" />
+                </label>
+                <label>给谁
+                  <input id="gift-to" type="text" maxlength="24" placeholder="收礼物的人" autocomplete="off" />
+                </label>
+                <label>你的名字
+                  <input id="gift-from" type="text" maxlength="24" placeholder="送礼物的人" autocomplete="off" />
+                </label>
+                <label class="gift-message-label">写一句祝福
+                  <textarea id="gift-message" rows="2" maxlength="180" placeholder="圣诞快乐，愿每一颗星都替你记得。"></textarea>
+                </label>
+              </div>
+              <button id="gift-export" class="btn btn-warm" type="button">保存礼物文件</button>
+              <p id="gift-export-status" class="gift-status" role="status"></p>
+            </section>
+            <section class="gift-receive">
+              <h3>收下一份礼物</h3>
+              <p>朋友会发来一个以 <code>.xmasgift</code> 结尾的礼物文件。选择它，就能把这棵树和上面的全部回忆收进来。</p>
+              <button id="gift-import" class="btn btn-light" type="button">选择礼物文件</button>
+              <p class="gift-hint">收下一份礼物会替换你当前树上的回忆。如果这棵树也要留着，请先保存一份自己的礼物文件，或点「取消」。</p>
+              <p class="gift-chain"><strong>它是一份可以继续转交的礼物。</strong>收下后挂上自己的照片或视频，再保存一份新的礼物文件，就能把更新过的树送回来，或继续送给下一个人。</p>
+            </section>
+          </div>
+          <footer class="manage-foot gift-foot">
+            <p class="gift-foot-note">想送给不同的人？保存这一份后，到「管理」里全选取下，再挂上另一组回忆即可。每一棵树都是独立的。</p>
+            <button id="gift-cancel" class="btn btn-light" type="button">收起礼物</button>
+          </footer>
+        </div>
+      </div>
+
+      <input id="gift-file-input" type="file" hidden />
 
       <div id="drop-overlay" class="drop-overlay" aria-hidden="true">
         <div class="drop-card">
