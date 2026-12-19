@@ -1,8 +1,6 @@
 import * as THREE from 'three';
 import { mulberry32, TAU } from './utils.js';
 import {
-  createMoonTexture,
-  createGlowTexture,
   createMistTexture,
   createNebulaTexture,
   createShootingStarTexture,
@@ -448,8 +446,8 @@ export function createEnvironment(scene) {
   scene.add(root);
 
   const random = mulberry32(0x5eedc0de);
-  // A slow, coherent turn of the celestial sphere: stars, Milky Way, nebula
-  // and Moon all drift together around the tree while the foreground stays put.
+  // A slow, coherent turn of the celestial sphere: stars, Milky Way and nebula
+  // all drift together around the tree while the foreground stays put.
   const celestial = new THREE.Group();
   celestial.name = 'celestial-drift';
   root.add(celestial);
@@ -580,51 +578,57 @@ export function createEnvironment(scene) {
   auroraB.rotation.z = -0.06;
   root.add(auroraB);
 
-  // ---- Moon ----------------------------------------------------------------
-  const moonHaloTexture = createGlowTexture(256);
-  const moonHaloMaterial = new THREE.SpriteMaterial({
-    map: moonHaloTexture,
-    color: '#9ebfff',
-    transparent: true,
-    opacity: 0.27,
-    depthWrite: false,
-    depthTest: true,
-    blending: THREE.AdditiveBlending,
-    fog: false,
-  });
-  const moonHalo = new THREE.Sprite(moonHaloMaterial);
-  moonHalo.position.set(10.1, 14.0, -54.6);
-  moonHalo.scale.setScalar(18.5);
-  moonHalo.renderOrder = -950;
-  celestial.add(moonHalo);
+  // ---- Real astronomical photography --------------------------------------
+  // The Moon has been removed. Instead, these two freely licensed photographs
+  // give the sky real dust lanes, star colours and a distant snowy horizon:
+  //   • Milky Way: ESO/S. Brunier (CC BY 4.0)
+  //   • Aurora over the Lyngen Alps: Ximonic / Simo Räsänen (CC BY-SA 3.0)
+  // They live in root (not the turning celestial group) so the wide photos stay
+  // a stable backdrop while the star sphere drifts over them for parallax.
+  const photoLoader = new THREE.TextureLoader();
+  const milkyPhotoTexture = photoLoader.load('./textures/milkyway-eso.jpg', undefined, undefined, () => {});
+  milkyPhotoTexture.colorSpace = THREE.SRGBColorSpace;
+  milkyPhotoTexture.anisotropy = 4;
+  const milkyPhoto = new THREE.Mesh(
+    new THREE.PlaneGeometry(148, 74),
+    new THREE.MeshBasicMaterial({
+      map: milkyPhotoTexture,
+      color: '#a9beff',
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+      toneMapped: false,
+    }),
+  );
+  milkyPhoto.position.set(0, 19, -88);
+  milkyPhoto.renderOrder = -996;
+  milkyPhoto.frustumCulled = false;
+  root.add(milkyPhoto);
 
-  // The real LROC colour map is reprojected into a shaded disc at build time
-  // (NASA SVS CGI Moon Kit, public domain). A lightweight procedural disc is
-  // kept as an immediate fallback while the PNG loads.
-  const moonTexture = createMoonTexture(320);
-  const moonMaterial = new THREE.SpriteMaterial({
-    map: moonTexture,
-    color: 0xffffff,
-    transparent: true,
-    opacity: 1,
-    depthWrite: false,
-    depthTest: true,
-    blending: THREE.NormalBlending,
-    fog: false,
-    toneMapped: true,
-  });
-  const moon = new THREE.Sprite(moonMaterial);
-  moon.position.set(10.1, 14.0, -54.5);
-  moon.scale.setScalar(7.8);
-  // Draw after the additive aurora and stars so the maria keep their contrast.
-  moon.renderOrder = -640;
-  celestial.add(moon);
-  new THREE.TextureLoader().load('./textures/moon-disc.png', (texture) => {
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = 4;
-    moonMaterial.map = texture;
-    moonMaterial.needsUpdate = true;
-  }, undefined, () => {});
+  const auroraPhotoTexture = photoLoader.load('./textures/aurora-fjord.png', undefined, undefined, () => {});
+  auroraPhotoTexture.colorSpace = THREE.SRGBColorSpace;
+  auroraPhotoTexture.anisotropy = 4;
+  const auroraPhoto = new THREE.Mesh(
+    new THREE.PlaneGeometry(120, 33),
+    new THREE.MeshBasicMaterial({
+      map: auroraPhotoTexture,
+      color: '#b4caff',
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+      toneMapped: false,
+    }),
+  );
+  auroraPhoto.position.set(0, 8.6, -70);
+  auroraPhoto.renderOrder = -984;
+  auroraPhoto.frustumCulled = false;
+  root.add(auroraPhoto);
 
   // Soft snow-mist banks give the horizon air and depth without adding scenery
   // that would compete with the star tree.
@@ -773,7 +777,6 @@ export function createEnvironment(scene) {
     nebulaMaterial.rotation = Math.sin(seconds * 0.02) * 0.1;
     swirlGroup.rotation.y = seconds * 0.022;
     nebulaMaterial.opacity = 0.34 + Math.sin(seconds * 0.21) * 0.04;
-    moonHaloMaterial.opacity = 0.24 + Math.sin(seconds * 0.12 + 0.4) * 0.03;
     mistFar.position.x = Math.sin(seconds * 0.021) * 1.8;
     mistNear.position.x = Math.sin(seconds * 0.028 + 1.4) * 1.3;
     mistMaterialFar.opacity = 0.19 + Math.sin(seconds * 0.13) * 0.018;
@@ -819,5 +822,5 @@ export function createEnvironment(scene) {
     brightStarMaterial.uniforms.uPixelRatio.value = pixelRatio;
   }
 
-  return { root, update, setViewport, moon };
+  return { root, update, setViewport };
 }

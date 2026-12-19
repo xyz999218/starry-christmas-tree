@@ -79,6 +79,9 @@ function layoutFor(photos, stationCount) {
       : fixed.length === 1
         ? [SINGLE_SLOTS[station % SINGLE_SLOTS.length]]
         : SLOTS[Math.min(fixed.length, 6)];
+    // Slightly smaller stars in fuller scenes keep clear gaps around every
+    // photo; scenes still never hold more than six automatic memories.
+    const autoScale = [1, 1, 1, 0.97, 0.9, 0.82, 0.73][Math.min(fixed.length, 6)];
     const fixedIndex = new Map(fixed.map((photo, index) => [photo.id, index]));
     const stationAngle = (station / stationCount) * TAU;
 
@@ -93,6 +96,7 @@ function layoutFor(photos, stationCount) {
           y,
           radius,
           station,
+          scale: 1,
         });
         return;
       }
@@ -108,6 +112,7 @@ function layoutFor(photos, stationCount) {
         y: slot.y,
         radius,
         station,
+        scale: autoScale,
       });
     });
   });
@@ -309,6 +314,7 @@ export class PhotoOrnaments {
       y,
       radius,
       station: photo.station,
+      scale: 1,
     };
     card.station = photo.station;
   }
@@ -343,6 +349,7 @@ export class PhotoOrnaments {
       card.current.radius = damp(card.current.radius, card.target.radius, 5.5, dt);
       card.reveal = damp(card.reveal, card.hold ? 0 : 1, 6.5, dt);
       card.flash = damp(card.flash, 0, 4.5, dt);
+      card.layoutScale = damp(card.layoutScale ?? 1, card.target.scale ?? 1, 6, dt);
 
       const isActive = card.station === this.activeStation;
       const isSelected = card.photoId === this.selectedId
@@ -355,7 +362,8 @@ export class PhotoOrnaments {
       const twinkleScale = 1 + Math.sin(time * 1.55 + card.phase) * (0.012 + card.activeAmount * 0.014);
       const scale = Math.max(
         0.0001,
-        card.reveal * (0.955 + card.activeAmount * 0.05 + card.flash * 0.3 + (isSelected ? 0.035 : 0)) * twinkleScale,
+        card.reveal * card.layoutScale
+        * (0.955 + card.activeAmount * 0.05 + card.flash * 0.3 + (isSelected ? 0.035 : 0)) * twinkleScale,
       );
 
       card.group.position.set(Math.sin(angle) * radius, y + bob, Math.cos(angle) * radius);

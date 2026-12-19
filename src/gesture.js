@@ -11,7 +11,11 @@ const HAND_CONNECTIONS = [
   [0, 17],
 ];
 
-const DETECTION_INTERVAL_MS = 16;
+// 30 fps gives the gesture mapper fresh landmarks without forcing the browser
+// to run a full model inference on every 60 fps render frame. The interval is
+// raised automatically when a device/delegate needs more time per inference.
+const GPU_INTERVAL_MS = 30;
+const CPU_INTERVAL_MS = 55;
 
 function errorWithCode(message, code) {
   const error = new Error(message);
@@ -74,6 +78,8 @@ export class CameraGestureController {
     this.startPromise = null;
     this.session = 0;
     this.lastDetectAt = 0;
+    this.lastInferenceMs = 0;
+    this.detectIntervalMs = GPU_INTERVAL_MS;
     this.lastVideoTime = -1;
     this.lastMapAt = 0;
     this.lastHandPresent = false;
@@ -112,9 +118,11 @@ export class CameraGestureController {
       runningMode: 'VIDEO',
       // Detect both hands so the right hand still wins if the left is visible.
       numHands: 2,
-      minHandDetectionConfidence: 0.55,
-      minHandPresenceConfidence: 0.55,
-      minTrackingConfidence: 0.55,
+      // Slightly stricter than the defaults: false hands from a busy webcam
+      // background were briefly driving the scene, causing gesture jumps.
+      minHandDetectionConfidence: 0.6,
+      minHandPresenceConfidence: 0.6,
+      minTrackingConfidence: 0.6,
     };
     return HandLandmarker.createFromOptions(this.vision, options);
   }
@@ -164,6 +172,7 @@ export class CameraGestureController {
       previous?.close?.();
       this.mapper.reset();
       this.lastDetectAt = 0;
+      this.detectIntervalMs = CPU_INTERVAL_MS;
     } catch (error) {
       if (sessionAtStart === this.session) {
         this.onError(errorWithCode(error?.message || 'gesture model failed', 'gesture-model'));
@@ -195,7 +204,7 @@ export class CameraGestureController {
             facingMode: 'user',
             width: { ideal: 640 },
             height: { ideal: 480 },
-            frameRate: { ideal: 60, max: 60 },
+            frameRate: { ideal: 30, max: 30 },
           },
         });
         if (session !== this.session) {
@@ -216,6 +225,8 @@ export class CameraGestureController {
 
         this.mapper.reset();
         this.lastDetectAt = 0;
+        this.detectIntervalMs = this.delegate === 'CPU' ? CPU_INTERVAL_MS : GPU_INTERVAL_MS;
+        this.lastInferenceMs = 0;
         this.lastVideoTime = -1;
         this.lastMapAt = 0;
         this.lastHandPresent = false;
@@ -272,12 +283,13 @@ export class CameraGestureController {
     if (!this.running || this.recovering || !this.model) return;
     const video = this.video;
     if (video.readyState < 2 || video.videoWidth === 0) return;
-    if (now - this.lastDetectAt < DETECTION_INTERVAL_MS) return;
+    if (now - this.lastDetectAt < this.detectIntervalMs) return;
     this.lastDetectAt = now;
     if (video.currentTime === this.lastVideoTime) return;
     this.lastVideoTime = video.currentTime;
 
     let results;
+    const inferenceStarted = performance.now();
     try {
       results = this.model.detectForVideo(video, now);
     } catch (error) {
@@ -285,6 +297,13 @@ export class CameraGestureController {
       if (this.delegate === 'GPU') this.recoverToCpu();
       return;
     }
+    const inferenceCost = performance.now() - inferenceStarted;
+    this.lastInferenceMs = inferenceCost;
+    const floor = this.delegate === 'CPU' ? CPU_INTERVAL_MS : GPU_INTERVAL_MS;
+    // Leave breathing room for rendering. A slow GPU/CPU gets a lower landmark
+    // rate instead of stalling every animation frame and accumulating lag.
+    const adaptive = Math.max(floor, inferenceCost * (this.delegate === 'CPU' ? 1.7 : 1.25));
+    this.detectIntervalMs = Math.min(140, Math.max(floor, adaptive));
 
     // Only the user's right hand is allowed to drive the scene. If only the
     // left hand is in view, the mapper receives null and every gesture stops.

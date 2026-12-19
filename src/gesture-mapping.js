@@ -14,11 +14,11 @@ export const DEFAULT_GESTURE_OPTIONS = Object.freeze({
   /** Finger travel back against a turn before it is recognized as a hand reset. */
   resetTravel: 0.02,
   /** Seconds of stillness after a reset before a new finger action may start. */
-  resetRearm: 0.16,
+  resetRearm: 0.12,
   /** Seconds of stillness after which engaged movement axes disengage. */
-  gestureRest: 0.2,
+  gestureRest: 0.16,
   /** Hold a zoom pose still this long before it changes the size; movement wins. */
-  poseDwell: 0.16,
+  poseDwell: 0.12,
   /**
    * A hand whose wrist -> middle-finger MCP line is this close to horizontal is
    * treated as "hand flat = pause". Ratios are |dy| / |dx|; bigger is more
@@ -34,7 +34,7 @@ export const DEFAULT_GESTURE_OPTIONS = Object.freeze({
   okIndexMax: 1.2,
   okOtherFingerEnter: 1.15,
   /** How long the OK sign must be held before it opens the marked memory. */
-  okHold: 0.18,
+  okHold: 0.15,
   /** One-finger wave: horizontal swing threshold, reversals and time window. */
   waveAmplitude: 0.035,
   waveReversals: 1,
@@ -45,9 +45,9 @@ export const DEFAULT_GESTURE_OPTIONS = Object.freeze({
    * back-and-forth hand jitter averages out; finger bends move more slowly than
    * a lateral swipe, so their threshold is lower.
    */
-  motionWindow: 0.18,
-  motionTravelX: 0.022,
-  motionTravelY: 0.022,
+  motionWindow: 0.14,
+  motionTravelX: 0.018,
+  motionTravelY: 0.018,
 });
 
 const FINGER_PAIRS = [

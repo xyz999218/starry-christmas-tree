@@ -812,6 +812,9 @@ export class ChristmasTree {
       { width: 0.8, height: 0.55, depth: 0.64, color: '#243866', ribbonColor: '#d6d2cb', position: [-3.0, 0.04, 0.35], rotation: 0.72 },
       { width: 0.66, height: 0.44, depth: 0.68, color: '#9c7135', ribbonColor: '#7c1f2c', position: [2.8, 0.06, 0.1], rotation: -0.58 },
       { width: 0.56, height: 0.36, depth: 0.54, color: '#7d2130', ribbonColor: '#dcc7a0', position: [0.6, 0.04, 2.65], rotation: 0.18 },
+      { width: 0.54, height: 0.34, depth: 0.5, color: '#1f4e68', ribbonColor: '#e6cf9f', position: [-4.05, 0.02, 1.55], rotation: 0.5 },
+      { width: 0.62, height: 0.4, depth: 0.56, color: '#b48a51', ribbonColor: '#7e2332', position: [4.0, 0.04, 0.95], rotation: -0.35 },
+      { width: 0.44, height: 0.3, depth: 0.42, color: '#e1d3b4', ribbonColor: '#7f2130', position: [3.48, 0.02, 2.35], rotation: 0.22 },
     ];
     for (const config of giftConfigs) {
       this.root.add(createGift(config));

@@ -7,6 +7,7 @@ import { ChristmasTree } from './christmas-tree.js';
 import { PhotoOrnaments } from './photo-ornaments.js';
 import { PhotoMeteorFX } from './meteor-fx.js';
 import { createEnvironment } from './sky.js';
+import { addHolidayLife } from './holiday-life.js';
 import {
   createGroundGlowTexture,
   createReflectionTexture,
@@ -44,6 +45,8 @@ export class Stage {
     this.stationIndex = 0;
     this.targetRotation = 0;
     this.currentRotation = 0;
+    this.receivingUntil = 0;
+    this.receivingPhotoId = null;
     this.targetScale = 1;
     this.currentScale = 1;
     this.panTargetY = 0;
@@ -119,7 +122,7 @@ export class Stage {
     this.scene.add(moonLight);
     this.scene.add(moonLight.target);
 
-    // ---- Starry sky, moon, snow -------------------------------------------
+    // ---- Starry sky, real astrophotography, snow --------------------------
     this.environment = createEnvironment(this.scene);
 
     // Night-sky reflections for glass baubles, gold ribbons and snow.
@@ -218,6 +221,7 @@ export class Stage {
     // ---- The tree and its photo ornaments ----------------------------------
     this.tree = new ChristmasTree();
     this.scene.add(this.tree.root);
+    addHolidayLife(this.scene);
     this.ornaments = new PhotoOrnaments({
       parent: this.tree.rotationGroup,
       renderer: this.renderer,
@@ -306,6 +310,7 @@ export class Stage {
   }
 
   goToStation(index, { immediate = false } = {}) {
+    this._cancelReceiving();
     const wrapped = mod(Math.round(index), this.stationCount);
     const step = TAU / this.stationCount;
     const desired = -wrapped * step;
@@ -380,6 +385,7 @@ export class Stage {
    * an empty scene centre when that scene has no photo yet.
    */
   stepPhoto(direction) {
+    this._cancelReceiving();
     const stops = this.getRotationStops();
     if (stops.length === 0) return false;
     const next = nextPhotoRotation(this.targetRotation, stops, direction);
@@ -392,6 +398,7 @@ export class Stage {
   }
 
   snapToNearestStop() {
+    this._cancelReceiving();
     const stops = this.getRotationStops();
     if (stops.length === 0) {
       this.goToStation(this.getStationIndex());
@@ -404,9 +411,38 @@ export class Stage {
 
   rotateBy(delta) {
     if (!Number.isFinite(delta) || delta === 0) return;
+    this._cancelReceiving();
     this.targetRotation += delta;
     this.rotationDirty = false;
     this._syncStation();
+  }
+
+  /**
+   * Turn the tree slowly towards a freshly uploaded memory while its meteor
+   * is still crossing the sky. Any manual gesture/button input cancels the
+   * slow receive damping immediately, so it never fights the user.
+   */
+  beginReceiveRotation(photoId, { duration = 1.9 } = {}) {
+    const card = this.ornaments.getCardForPhoto(photoId);
+    const angle = card?.target?.angle;
+    if (!Number.isFinite(angle)) return false;
+    const desired = -angle;
+    const target = desired + TAU * Math.round((this.currentRotation - desired) / TAU);
+    this.targetRotation = target;
+    this.rotationDirty = false;
+    this.receivingPhotoId = photoId;
+    this.receivingUntil = performance.now() + duration * 1000;
+    if (this.reducedMotion) {
+      this.currentRotation = target;
+      this.receivingUntil = 0;
+    }
+    this._activatePhotoAtRotation(target);
+    return true;
+  }
+
+  _cancelReceiving() {
+    this.receivingUntil = 0;
+    this.receivingPhotoId = null;
   }
 
   /** Position in world space of a photo star, used as a meteor landing point. */
@@ -511,7 +547,7 @@ export class Stage {
    * Hold fresh photo cards back for a beat, then send a meteor down to each.
    * Cards are released by the meteor director at the moment of impact.
    */
-  launchPhotoMeteors(photoIds, { startDelay = 0.25, stagger = 0.22 } = {}) {
+  launchPhotoMeteors(photoIds, { startDelay = 0.35, stagger = 0.22, side = -1 } = {}) {
     if (typeof window !== 'undefined'
       && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       return;
@@ -522,7 +558,9 @@ export class Stage {
       this.meteorFX.launch({
         photoId: id,
         delay: startDelay + index * stagger,
-        side: index % 2 === 0 ? 1 : -1,
+        // All new memories enter the clearing from the same side of the sky,
+        // like a small meteor shower, instead of alternating left and right.
+        side: side >= 0 ? 1 : -1,
       });
     });
   }
@@ -817,7 +855,13 @@ export class Stage {
     const dt = clamp(delta, 0, 0.05);
     this.time = time;
 
-    this.currentRotation = dampAngle(this.currentRotation, this.targetRotation, 28, dt);
+    const receiveActive = nowMs < this.receivingUntil;
+    this.currentRotation = dampAngle(
+      this.currentRotation,
+      this.targetRotation,
+      receiveActive ? 2.9 : 28,
+      dt,
+    );
     this.tree.rotationGroup.rotation.y = this.currentRotation;
 
     this.currentScale = damp(this.currentScale, this.targetScale, 14, dt);

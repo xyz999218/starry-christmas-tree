@@ -1494,10 +1494,22 @@ async function handleFiles(fileList) {
     try {
       const processed = await fileToMedia(file);
       const image = await loadImage(processed.src);
-      const allocation = allocateStation(state.photos, state.stationCount);
+      let allocation = allocateStation(state.photos, state.stationCount);
       if (!allocation) {
         skippedByCapacity += 1;
         continue;
+      }
+      // On an empty tree the first photo would otherwise land at the already
+      // centred station and the "turn to receive" moment would be invisible.
+      // Give that first memory the next scene so the tree visibly opens its
+      // arms toward the meteor before settling on it.
+      if (state.photos.length === 0
+        && allocation.station === stage.getStationIndex()
+        && state.stationCount > 1) {
+        allocation = {
+          station: (allocation.station + 1) % state.stationCount,
+          stationCount: allocation.stationCount,
+        };
       }
       const photo = {
         id: newId('memory'),
@@ -1540,9 +1552,11 @@ async function handleFiles(fileList) {
   }
 
   refreshPhotos({ focusStation: added[0].station, animated: true });
+  stage.beginReceiveRotation(added[0].id, { duration: 1.9 });
 
   // Fresh photos wait behind their own shooting star. Each meteor streaks down
-  // from the sky, bursts on arrival and leaves its photo star behind.
+  // from the same side of the sky, bursts on arrival and leaves its photo star
+  // behind while the tree turns to face the new scene.
   const newPhotoIds = added.map((photo) => photo.id);
   stage.launchPhotoMeteors(newPhotoIds, {
     startDelay: 0.3,
