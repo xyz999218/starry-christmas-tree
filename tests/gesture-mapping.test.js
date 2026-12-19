@@ -179,7 +179,7 @@ test('one and two finger poses are distinct from open, closed, neutral and OK', 
   }
 });
 
-test('finger travel turns the tree proportionally; the return is a reset, not a reverse turn', () => {
+test('horizontal travel turns the tree proportionally in both directions', () => {
   const mapper = new HandGestureMapper(OPTIONS);
   mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: OPEN }), DT);
 
@@ -195,22 +195,19 @@ test('finger travel turns the tree proportionally; the return is a reset, not a 
   assert.equal(further.zoom, 1);
 
   const comingBack = mapper.update(makeHand({ x: 0.46, y: 0.5, ratios: OPEN }), DT);
-  assert.equal(comingBack.rotate, 0, 'moving back toward home must not turn backwards');
-  assert.equal(comingBack.resetting, true);
+  assert.equal(comingBack.mode, 'rotate');
+  closeTo(comingBack.rotate, -0.08 * TURN_PER_FINGER);
+  assert.equal(comingBack.resetting, false);
   assert.equal(comingBack.zoom, 1);
 
   const otherWay = mapper.update(makeHand({ x: 0.58, y: 0.5, ratios: OPEN }), DT);
-  assert.equal(otherWay.rotate, 0);
-  assert.equal(otherWay.resetting, true);
-
-  rest(mapper, () => makeHand({ x: 0.58, y: 0.5, ratios: OPEN }), 8);
-  const nextStroke = mapper.update(makeHand({ x: 0.62, y: 0.5, ratios: OPEN }), DT);
-  assert.equal(nextStroke.mode, 'rotate');
-  closeTo(nextStroke.rotate, -0.04 * TURN_PER_FINGER);
-  assert.equal(nextStroke.resetting, false);
+  assert.equal(otherWay.mode, 'rotate');
+  closeTo(otherWay.rotate, -0.12 * TURN_PER_FINGER);
+  assert.equal(otherWay.resetting, false);
+  assert.equal(otherWay.zoom, 1);
 });
 
-test('resting away from home does not make the returning finger undo the turn', () => {
+test('resting and then moving the hand back turns the tree back immediately', () => {
   const mapper = new HandGestureMapper(OPTIONS);
   mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: OPEN }), DT);
   const turned = mapper.update(makeHand({ x: 0.42, y: 0.5, ratios: OPEN }), DT);
@@ -218,8 +215,8 @@ test('resting away from home does not make the returning finger undo the turn', 
 
   rest(mapper, () => makeHand({ x: 0.42, y: 0.5, ratios: OPEN }), 8);
   const returning = mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: OPEN }), DT);
-  assert.equal(returning.rotate, 0);
   assert.equal(returning.mode, 'rotate');
+  assert.ok(returning.rotate < 0);
 });
 
 test('moving the whole hand up or down pans the picture', () => {
@@ -288,21 +285,6 @@ test('a horizontal gesture locks out vertical hand movement until the hand rests
   assert.ok(loweredMore.pan > 0);
 });
 
-test('a partial finger return latches the reset until the hand pauses', () => {
-  const mapper = new HandGestureMapper(OPTIONS);
-  mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: OPEN }), DT);
-  const turned = mapper.update(makeHand({ x: 0.42, y: 0.5, ratios: OPEN }), DT);
-  assert.ok(turned.rotate > 0);
-
-  const slightReturn = mapper.update(makeHand({ x: 0.45, y: 0.5, ratios: OPEN }), DT);
-  assert.equal(slightReturn.rotate, 0);
-  assert.equal(slightReturn.resetting, true);
-
-  const outwardAgain = mapper.update(makeHand({ x: 0.40, y: 0.5, ratios: OPEN }), DT);
-  assert.equal(outwardAgain.rotate, 0);
-  assert.equal(outwardAgain.resetting, true);
-});
-
 test('waving two fingers triggers once after a direction reversal and rearms after lowering them', () => {
   const mapper = new HandGestureMapper(OPTIONS);
   mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: TWO }), DT);
@@ -343,12 +325,12 @@ test('a one-way move or a tiny wiggle does not trigger the wave exit', () => {
   assert.equal(result.waveTriggered, false);
 });
 
-test('horizontal rotation follows raised fingertips or the palm without zooming', () => {
+test('horizontal rotation follows the index fingertip without zooming', () => {
   const mapper = new HandGestureMapper(OPTIONS);
   mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: OPEN }), DT);
   const fingerOnly = mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: OPEN, indexDx: 0.08 }), DT);
   assert.equal(fingerOnly.mode, 'rotate');
-  closeTo(fingerOnly.rotate, -0.04 * TURN_PER_FINGER);
+  closeTo(fingerOnly.rotate, -0.08 * TURN_PER_FINGER);
   assert.equal(fingerOnly.zoom, 1);
 
   const moved = new HandGestureMapper(OPTIONS);
@@ -379,18 +361,6 @@ test('two raised fingers turn the tree by their sideways travel while the palm s
   closeTo(turned.rotate, 0.08 * TURN_PER_FINGER);
   assert.equal(turned.pan, 0);
   assert.equal(turned.zoom, 1);
-});
-
-test('changing between open hand and pointing re-anchors instead of firing a phantom turn', () => {
-  const mapper = new HandGestureMapper(OPTIONS);
-  mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: OPEN }), DT);
-  const switched = mapper.update(
-    makeHand({ x: 0.5, y: 0.5, ratios: ONE, indexDx: -0.08 }),
-    DT,
-  );
-  assert.equal(switched.mode, 'idle');
-  assert.equal(switched.rotate, 0);
-  assert.equal(mapper.pointerAxis, null);
 });
 
 test('small tracked-hand jitter does not prevent a held one-finger or fist zoom', () => {
@@ -622,29 +592,19 @@ test('a zoom pose must dwell still before it zooms, and movement preempts it', (
   assert.equal(twoMoving.zoom, 1);
 });
 
-test('hand tilt is measured from wrist to middle knuckle, and a sideways hand pauses zoom and movement', () => {
+test('wrist tilt is still measured, but a sideways hand no longer freezes rotation', () => {
   const upright = makeHand({ x: 0.5, y: 0.5, ratios: ONE });
   const flat = rotateHand(upright, Math.PI / 2);
   assert.ok(measureHandTilt(upright) > 1);
   assert.ok(measureHandTilt(flat) < 0.1);
 
   const mapper = new HandGestureMapper(OPTIONS);
-  mapper.update(upright, DT);
-  const flatStill = mapper.update(flat, DT);
-  assert.equal(flatStill.mode, 'idle');
-  assert.equal(flatStill.paused, true);
-  assert.equal(flatStill.zoom, 1);
-
-  const flatStillAgain = mapper.update(flat, DT);
-  assert.equal(flatStillAgain.zoom, 1);
-  assert.equal(flatStillAgain.mode, 'idle');
-  assert.equal(flatStillAgain.paused, true);
-
-  const flatMoved = mapper.update(rotateHand(makeHand({ x: 0.42, y: 0.5, ratios: ONE }), Math.PI / 2), DT);
-  assert.equal(flatMoved.rotate, 0);
-  assert.equal(flatMoved.pan, 0);
-  assert.equal(flatMoved.zoom, 1);
-  assert.equal(flatMoved.paused, true);
+  const first = mapper.update(rotateHand(makeHand({ x: 0.5, y: 0.5, ratios: OPEN }), Math.PI / 2), DT);
+  assert.equal(first.paused, false);
+  const moved = mapper.update(rotateHand(makeHand({ x: 0.42, y: 0.5, ratios: OPEN }), Math.PI / 2), DT);
+  assert.equal(moved.paused, false);
+  assert.equal(moved.mode, 'rotate');
+  assert.ok(Math.abs(moved.rotate) > 0.1);
 });
 
 test('the OK sign still opens while the hand is sideways', () => {

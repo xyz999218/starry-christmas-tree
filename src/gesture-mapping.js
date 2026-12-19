@@ -143,20 +143,19 @@ export function measureHandTilt(landmarks) {
  *  - Hold an OK sign                     -> open the marked memory
  *  - Wave two raised fingers left / right -> exit the viewer (consumed by main.js)
  *
- * Horizontal travel follows the raised fingertip(s) when one or two fingers
- * are open, and the palm centre otherwise. Vertical travel follows the palm
- * centre, so one simple hand movement controls both axes and finger bending
- * never gets mistaken for panning. A rolling net-displacement window filters
- * out small hand adjustments; zoom uses a separate stillness timer so landmark
- * jitter cannot interrupt a held one-finger or fist pose. Deliberate movement
- * always wins over zoom.
+ * Horizontal travel always follows the index fingertip (so sliding two fingers
+ * works regardless of the finger-count classifier). Vertical travel follows
+ * the palm centre, so one simple hand movement controls both axes and finger
+ * bending never gets mistaken for panning. A rolling net-displacement window
+ * filters out small hand adjustments; zoom uses a separate stillness timer so
+ * landmark jitter cannot interrupt a held one-finger or fist pose. Deliberate
+ * movement always wins over zoom.
  *
- * Horizontal rotation is measured from the finger's home position. Moving away
- * turns the tree; moving back is treated as a hand reset and never turns it
- * back, even if the finger crosses home. After the hand rests for `resetRearm`,
- * the next stroke starts fresh. Each gesture locks to one axis: sideways
- * movement ignores vertical drift, and finger bending ignores sideways drift,
- * until the hand rests. Holding the hand sideways pauses all control.
+ * Rotation is direct and relative: every horizontal movement turns the tree
+ * immediately and moving back turns back. There is no home-ratchet latch.
+ * Each gesture locks to one axis until the hand rests: sideways movement
+ * ignores vertical drift and vertical movement ignores sideways drift. Wrist
+ * tilt is not used as a pause, because that could freeze a sideways sweep.
  */
 export class HandGestureMapper {
   constructor(options = {}) {
@@ -247,35 +246,20 @@ export class HandGestureMapper {
     // zoom, so pausing after a swipe cannot accidentally change the size.
     const zoomPoseType = oneFinger ? 1 : (fist ? 2 : 0);
 
-    // "Hand flat" = the palm's long axis is close to horizontal. Hysteresis
-    // keeps the pause stable while the hand hovers around the boundary.
-    const handTilt = measureHandTilt(landmarks);
-    if (handTilt !== null) {
-      this.handHorizontal = this.handHorizontal
-        ? handTilt < this.options.horizontalTiltExit
-        : handTilt < this.options.horizontalTiltEnter;
-    }
+    // Hand tilt is deliberately not used as a pause: sweeping sideways
+    // naturally tilts the wrist in the camera image and used to freeze turns.
+    this.handHorizontal = false;
 
     // Common hand-gesture apps drive rotation from the pointing fingertip and
-    // movement from the hand position. Here X follows the raised fingertip(s)
-    // when one or two fingers are open (two fingers use their midpoint), and
-    // the palm centre otherwise. Y follows the palm centre's vertical position,
-    // so moving the whole hand up/down pans directly—no fragile finger bending.
+    // movement from the hand position. X always follows the index fingertip, so
+    // a two-finger slide turns the tree even if the finger-count classifier is
+    // uncertain. Y follows the palm centre's vertical position, so moving the
+    // whole hand up/down pans directly—no fragile finger bending.
     const indexTip = landmarks[8];
-    const indexTargetX = 1 - indexTip.x;
     const twoFingerTargetX = 1 - (indexTip.x + landmarks[12].x) / 2;
     const palmPoints = [wrist, landmarks[5], landmarks[9], landmarks[13], landmarks[17]];
-    const palmX = palmPoints.reduce((sum, point) => sum + point.x, 0) / palmPoints.length;
     const palmY = palmPoints.reduce((sum, point) => sum + point.y, 0) / palmPoints.length;
-    let targetX = 1 - palmX;
-    let sourceType = 0;
-    if (indexOpen && middleOpen) {
-      targetX = twoFingerTargetX;
-      sourceType = 2;
-    } else if (indexOpen) {
-      targetX = indexTargetX;
-      sourceType = 1;
-    }
+    const targetX = 1 - indexTip.x;
     const targetY = palmY;
 
     // Two-finger wave: used by the viewer to exit. It watches the midpoint of
@@ -290,7 +274,6 @@ export class HandGestureMapper {
       this.lastY = targetY;
       this.motionHistory = [{ t: this.motionClock, x: targetX, y: targetY }];
       this.zoomPoseType = zoomPoseType;
-      this.sourceType = sourceType;
       return this._result({
         mode: okNow ? 'ok' : 'idle',
         openness: rawOpenness,
@@ -300,17 +283,6 @@ export class HandGestureMapper {
         twoFinger,
         waveTriggered,
       });
-    }
-
-    // Different finger poses read X from different points. Re-anchor only the
-    // horizontal cursor when the source changes; Y is always the palm position,
-    // so switching finger count never fires a phantom turn or pan.
-    if (sourceType !== this.sourceType) {
-      this.cursorX = targetX;
-      this.lastX = targetX;
-      if (this.pointerAxis === 'x') this.pointerAxis = null;
-      this._clearRotationSegment();
-      this.motionHistory = this.motionHistory.map((sample) => ({ ...sample, x: targetX }));
     }
 
     const w = this.options.cursorSmoothing;
@@ -327,7 +299,7 @@ export class HandGestureMapper {
 
     // Distinguish an active gesture from a small hand adjustment. Net travel
     // over a short window ignores oscillating landmark jitter; a deliberate
-    // swipe or finger bend moves far enough to open navigation.
+    // hand move travels far enough to open navigation.
     this.motionHistory.push({ t: this.motionClock, x: this.cursorX, y: this.cursorY });
     const motionCutoff = this.motionClock - this.options.motionWindow;
     while (this.motionHistory.length > 1 && this.motionHistory[0].t < motionCutoff) {
@@ -343,8 +315,8 @@ export class HandGestureMapper {
     let zoom = 1;
     const deliberateMotion = this.intentX || this.intentY;
 
-    if (this.handHorizontal || okNow) {
-      // A flat hand is a deliberate stop pose; the OK edge action takes over.
+    if (okNow) {
+      // OK takes over navigation; steady the cursor until it is released.
       this._resetMotion();
       this.stillSeconds = 0;
       this.motionHistory = [];
@@ -353,14 +325,12 @@ export class HandGestureMapper {
       this.stillSeconds = 0;
       this.motionHistory = [];
     } else if (moving) {
-      // Movement always wins over zoom, including while fingers are changing
-      // shape. This lets bending the four fingers down pan the picture down.
+      // Movement always wins over zoom, including while fingers change shape.
       this.stillSeconds = 0;
 
       // Lock one axis per gesture. Choose it only once that axis has real
       // intent, and compare travel against each axis's own activation
-      // threshold. A single noisy frame can no longer lock horizontal and
-      // hide a deliberate four-finger vertical bend.
+      // threshold rather than a single noisy frame.
       if (this.pointerAxis === null) {
         const xActive = this.intentX && horizontal;
         const yActive = this.intentY && vertical;
@@ -373,14 +343,15 @@ export class HandGestureMapper {
             this.pointerAxis = xTravel / this.options.motionTravelX
               >= yTravel / this.options.motionTravelY ? 'x' : 'y';
           }
-          if (this.pointerAxis === 'y') this._clearRotationSegment();
         }
       }
 
       if (this.pointerAxis === 'x') {
         if (horizontal) {
           mode = 'rotate';
-          rotate = this._rotateFromHorizontal();
+          // Direct relative movement: moving back turns back immediately.
+          // There is no home-ratchet latch that could block further turns.
+          rotate = dx * this.options.rotateSensitivity;
         }
       } else if (this.pointerAxis === 'y' && vertical) {
         pan = dy - Math.sign(dy) * this.options.deadZoneY;
@@ -430,7 +401,6 @@ export class HandGestureMapper {
       }
     }
     this.zoomPoseType = zoomPoseType;
-    this.sourceType = sourceType;
 
     this.lastX = this.cursorX;
     this.lastY = this.cursorY;
