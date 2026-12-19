@@ -220,18 +220,13 @@ export class Stage {
   // Photos & stations
   // -------------------------------------------------------------------------
 
-  applyPhotos(photos, stationCount, { focusStation = null, immediate = false, preserveStation = true } = {}) {
-    const previousStation = this.stationIndex;
+  applyPhotos(photos, stationCount) {
     this.stationCount = Math.max(1, stationCount);
     this.ornaments.setPhotos(photos, this.stationCount);
     this.ornaments.setActiveStation(this.stationIndex);
-
-    let next = focusStation;
-    if (next === null || next === undefined) {
-      next = preserveStation ? previousStation : 0;
-    }
-    next = clamp(Math.round(next), 0, this.stationCount - 1);
-    this.goToStation(next, { immediate });
+    // Refreshing the photo list must not snap the tree to a scene centre.
+    // Rotation is continuous; only keep the current viewing angle.
+    this._syncStation(true);
   }
 
   /** Move a single photo star without reflowing the rest of the tree. */
@@ -357,11 +352,10 @@ export class Stage {
     this._activatePhotoAtRotation(this.targetRotation);
   }
 
-  rotateBy(delta, { snap = true } = {}) {
+  rotateBy(delta) {
     if (!Number.isFinite(delta) || delta === 0) return;
     this.targetRotation += delta;
-    this.rotationDirty = snap;
-    if (snap) this.lastRotationInput = performance.now();
+    this.rotationDirty = false;
     this._syncStation();
   }
 
@@ -757,24 +751,11 @@ export class Stage {
 
     this.currentScale = damp(this.currentScale, this.targetScale, 14, dt);
     this.currentPanY = damp(this.currentPanY, this.panTargetY, 12, dt);
-    const zoomBlend = clamp((this.currentScale - 1) / 0.55, 0, 1);
-    const easedBlend = zoomBlend * zoomBlend * (3 - 2 * zoomBlend);
-    const focusY = this._activePhotoFocusY();
-    this.cameraTarget.set(
-      0,
-      this.baseCameraTargetY + (focusY - this.baseCameraTargetY) * easedBlend + this.currentPanY,
-      0,
-    );
+    // Zooming and rotating never change the camera's vertical target on their
+    // own. Only the vertical control moves it, so turning the tree cannot
+    // make a zoomed photo drift up or down.
+    this.cameraTarget.set(0, this.baseCameraTargetY + this.currentPanY, 0);
     this._applyZoomCamera();
-
-    // After a mouse drag ends, settle on the nearest photo or empty-scene stop.
-    if (
-      this.rotationDirty
-      && this.pointers.size === 0
-      && nowMs - this.lastRotationInput > SNAP_DELAY_MS
-    ) {
-      this.snapToNearestStop();
-    }
 
     this.tree.update(dt, time, this.camera);
     this.ornaments.update(dt, time);

@@ -4,7 +4,7 @@ export const DEFAULT_GESTURE_OPTIONS = Object.freeze({
   /** Exponential zoom speed while a pose is held, per second. */
   zoomRate: 1.3,
   deadZoneX: 0.001,
-  deadZoneY: 0.0006,
+  deadZoneY: 0.001,
   /** 1 = raw pointer, smaller values make the finger cursor calmer. */
   cursorSmoothing: 0.93,
   /** A larger jump is a tracking re-acquisition, not a fast intentional move. */
@@ -47,7 +47,7 @@ export const DEFAULT_GESTURE_OPTIONS = Object.freeze({
    */
   motionWindow: 0.18,
   motionTravelX: 0.022,
-  motionTravelY: 0.01,
+  motionTravelY: 0.022,
 });
 
 const FINGER_PAIRS = [
@@ -136,23 +136,20 @@ export function measureHandTilt(landmarks) {
 /**
  * Pure gesture interpreter for MediaPipe's 21 hand landmarks.
  *
- *  - Move two raised fingers (V) left / right -> turn the tree by the travel distance
- *  - Bend the four fingers up / down relative to the wrist -> pan
+ *  - Move raised fingers or the palm left / right -> turn the tree by the travel distance
+ *  - Move the hand up / down                   -> pan vertically
  *  - Hold one finger still               -> zoom in
  *  - Hold a closed fist still            -> zoom out
  *  - Hold an OK sign                     -> open the marked memory
  *  - Wave two raised fingers left / right -> exit the viewer (consumed by main.js)
  *
- * The mapper reports horizontal travel for pointing, two-finger and open-palm
- * poses; the app uses it for two-finger turning on the tree (and horizontal
- * panning in the viewer). With one or two raised fingers, horizontal travel
- * follows their fingertips; otherwise it follows the palm centre. Vertical
- * travel follows the average of the four fingertips relative to the wrist, so
- * moving the whole hand (or lifting the arm) does not pan; only bending the
- * fingers does. A rolling net-displacement window filters out small hand
- * adjustments before they can start an operation; zoom uses a separate
- * stillness timer so landmark jitter cannot interrupt a held one-finger or
- * fist pose. Deliberate movement always wins over zoom.
+ * Horizontal travel follows the raised fingertip(s) when one or two fingers
+ * are open, and the palm centre otherwise. Vertical travel follows the palm
+ * centre, so one simple hand movement controls both axes and finger bending
+ * never gets mistaken for panning. A rolling net-displacement window filters
+ * out small hand adjustments; zoom uses a separate stillness timer so landmark
+ * jitter cannot interrupt a held one-finger or fist pose. Deliberate movement
+ * always wins over zoom.
  *
  * Horizontal rotation is measured from the finger's home position. Moving away
  * turns the tree; moving back is treated as a hand reset and never turns it
@@ -246,11 +243,9 @@ export class HandGestureMapper {
     const twoFinger = indexOpen && middleOpen && ringFolded && pinkyFolded;
     const fist = rawIndexExtension < this.options.fingerFold
       && middleFolded && ringFolded && pinkyFolded;
-    // One pointing finger zooms in, a closed fist zooms out. Two fingers are
-    // reserved for turning the tree / waving out, so pausing after a turn can
-    // never be mistaken for zoom-out.
+    // One pointing finger zooms in, a closed fist zooms out. Two fingers never
+    // zoom, so pausing after a swipe cannot accidentally change the size.
     const zoomPoseType = oneFinger ? 1 : (fist ? 2 : 0);
-    const sourceType = oneFinger ? 1 : (twoFinger ? 2 : 0);
 
     // "Hand flat" = the palm's long axis is close to horizontal. Hysteresis
     // keeps the pause stable while the hand hovers around the boundary.
@@ -261,24 +256,27 @@ export class HandGestureMapper {
         : handTilt < this.options.horizontalTiltEnter;
     }
 
-    // With one or two raised fingers, X follows the raised fingertips (the easy
-    // "point and slide" turn; two fingers are the natural turn pose too). With
-    // an open or closed hand X follows the palm centre (wrist + four knuckles),
-    // so finger bending cannot be mistaken for turning. Y always follows the
-    // four fingertips relative to the wrist, so moving the whole hand does not
-    // pan; only bending the fingers does.
+    // Common hand-gesture apps drive rotation from the pointing fingertip and
+    // movement from the hand position. Here X follows the raised fingertip(s)
+    // when one or two fingers are open (two fingers use their midpoint), and
+    // the palm centre otherwise. Y follows the palm centre's vertical position,
+    // so moving the whole hand up/down pans directly—no fragile finger bending.
     const indexTip = landmarks[8];
     const indexTargetX = 1 - indexTip.x;
     const twoFingerTargetX = 1 - (indexTip.x + landmarks[12].x) / 2;
     const palmPoints = [wrist, landmarks[5], landmarks[9], landmarks[13], landmarks[17]];
     const palmX = palmPoints.reduce((sum, point) => sum + point.x, 0) / palmPoints.length;
-    const targetX = oneFinger ? indexTargetX : (twoFinger ? twoFingerTargetX : 1 - palmX);
-    const targetY = (
-      landmarks[8].y
-      + landmarks[12].y
-      + landmarks[16].y
-      + landmarks[20].y
-    ) / 4 - wrist.y;
+    const palmY = palmPoints.reduce((sum, point) => sum + point.y, 0) / palmPoints.length;
+    let targetX = 1 - palmX;
+    let sourceType = 0;
+    if (indexOpen && middleOpen) {
+      targetX = twoFingerTargetX;
+      sourceType = 2;
+    } else if (indexOpen) {
+      targetX = indexTargetX;
+      sourceType = 1;
+    }
+    const targetY = palmY;
 
     // Two-finger wave: used by the viewer to exit. It watches the midpoint of
     // the index and middle fingertips, independent of the rotation ratchet.
@@ -304,18 +302,15 @@ export class HandGestureMapper {
       });
     }
 
-    // Different poses read X from different points. Re-anchor when the
-    // horizontal source changes so switching finger count never fires a
-    // phantom turn or pan. Changes between open hand and fist keep the palm
-    // source, so vertical bending continues without interruption.
+    // Different finger poses read X from different points. Re-anchor only the
+    // horizontal cursor when the source changes; Y is always the palm position,
+    // so switching finger count never fires a phantom turn or pan.
     if (sourceType !== this.sourceType) {
       this.cursorX = targetX;
-      this.cursorY = targetY;
       this.lastX = targetX;
-      this.lastY = targetY;
-      this.pointerAxis = null;
+      if (this.pointerAxis === 'x') this.pointerAxis = null;
       this._clearRotationSegment();
-      this.motionHistory = [{ t: this.motionClock, x: targetX, y: targetY }];
+      this.motionHistory = this.motionHistory.map((sample) => ({ ...sample, x: targetX }));
     }
 
     const w = this.options.cursorSmoothing;

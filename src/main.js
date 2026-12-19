@@ -2,7 +2,6 @@ import './style.css';
 import { Stage } from './stage.js';
 import { CameraGestureController, describeCameraError } from './gesture.js';
 import { DEFAULT_GESTURE_OPTIONS } from './gesture-mapping.js';
-import { stationName } from './content.js';
 import {
   MAX_PHOTOS,
   MIN_STATIONS,
@@ -27,7 +26,7 @@ import {
   loadVideoBlob,
   savePhotoRecord,
 } from './photo-store.js';
-import { TAU, clamp, mod, pad2 } from './utils.js';
+import { TAU, clamp, mod } from './utils.js';
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -42,8 +41,6 @@ const dom = {
   btnManage: $('#btn-manage'),
   btnFullscreen: $('#btn-fullscreen'),
   fileInput: $('#file-input'),
-  stationRail: $('#station-rail'),
-  stationCount: $('#station-count'),
   photoCount: $('#photo-count'),
   stageHint: $('#stage-hint'),
   prevStation: $('#prev-station'),
@@ -138,12 +135,8 @@ let animationStarted = false;
 const LIGHTBOX_ZOOM_MAX = 4;
 /** After a two-finger wave exits the viewer, ignore the trailing wave. */
 const VIEWER_EXIT_COOLDOWN_MS = 450;
-/**
- * A short deliberate horizontal stroke advances one stop. This is fixed and
- * independent of how many scenes/photos exist, so sparse photo positions do
- * not make turning harder.
- */
-const GESTURE_ROTATION_STEP = TAU / 12;
+/** One click of the left/right controls turns the tree by a fixed arc. */
+const TURN_BUTTON_STEP = TAU / 16;
 
 // ---------------------------------------------------------------------------
 // Small UI helpers
@@ -179,7 +172,6 @@ function startHintTimer() {
 function updateCountsUi() {
   const count = state.photos.length;
   dom.photoCount.textContent = `${count} 颗回忆星`;
-  dom.stationCount.textContent = `${state.stationCount} 个视角`;
 }
 
 function updateZoomUi(scale) {
@@ -189,36 +181,7 @@ function updateZoomUi(scale) {
   dom.zoomReadout.setAttribute('aria-label', `当前视图放大 ${percent}%，点击恢复 100%`);
 }
 
-function rebuildStationRail(count) {
-  const fragment = document.createDocumentFragment();
-  for (let i = 0; i < count; i += 1) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'station-item';
-    button.dataset.station = String(i);
-    button.setAttribute('aria-label', `第 ${i + 1} 幕 · ${stationName(i)}`);
-    const number = document.createElement('span');
-    number.className = 'station-num';
-    number.textContent = pad2(i + 1);
-    const name = document.createElement('span');
-    name.className = 'station-name';
-    name.textContent = stationName(i);
-    button.append(number, name);
-    fragment.appendChild(button);
-  }
-  dom.stationRail.replaceChildren(fragment);
-  state.uiStationCount = count;
-}
-
 function syncStationUi(stationCount, activeIndex) {
-  if (state.uiStationCount !== stationCount) rebuildStationRail(stationCount);
-  for (const button of dom.stationRail.querySelectorAll('.station-item')) {
-    const index = Number(button.dataset.station);
-    const active = index === activeIndex;
-    button.classList.toggle('is-active', active);
-    if (active) button.setAttribute('aria-current', 'true');
-    else button.removeAttribute('aria-current');
-  }
   updateCountsUi();
   if (state.lightboxPhotoId) updateLightboxMeta();
 }
@@ -327,7 +290,7 @@ function renderManageList() {
     const title = document.createElement('strong');
     title.textContent = photo.caption || '我们的回忆';
     const meta = document.createElement('small');
-    meta.textContent = `第 ${pad2(photo.station + 1)} 幕 · ${stationName(photo.station)}${photo.sample ? ' · 示例' : ''}`;
+    meta.textContent = photo.kind === 'video' ? '视频回忆' : '照片回忆';
     copy.append(title, meta);
 
     item.append(check, thumb, copy);
@@ -606,18 +569,18 @@ function setGestureStatus(gesture) {
       mode = 'rotate';
       label = state.lightboxPhotoId
         ? (gesture.twoFinger ? '观看中 · 双指左右挥动退出' : '观看中 · 左右移动照片')
-        : (gesture.twoFinger ? '双指左右 · 转动星夜' : '伸出手指或张开手掌');
+        : '左右移动 · 转动星夜';
     } else if (gesture.mode === 'pan') {
       mode = 'pan';
       label = state.lightboxPhotoId
-        ? '观看中 · 四指上下移动照片'
-        : '四指上下 · 移动画面';
+        ? '观看中 · 上下移动照片'
+        : '上下移动 · 移动画面';
     } else if (gesture.pointerActive) {
       label = state.lightboxPhotoId
         ? '观看中 · 一根放大 / 握拳缩小 · 双指左右挥动退出'
-        : '双指左右转动 · 四指上下弯动';
+        : '左右移动转动 · 上下移动画面';
     } else {
-      label = '双指左右转动 · 握拳缩小';
+      label = '左右移动转动 · 握拳缩小';
     }
   } else if (gesture.hadHand) {
     label = '把手放回画面里';
@@ -736,27 +699,12 @@ function handleGestureFrame(gesture) {
       resetGestureRotationBudget();
       openMarkedPhotoFromGesture();
     } else if (gesture.mode === 'rotate') {
-      if (!gesture.twoFinger) {
-        // Only the two raised fingers turn the tree. A pointing finger or an
-        // open palm moving sideways is ignored here, so one-finger zoom-in and
-        // four-finger vertical bending never cause an accidental turn.
+      // Continuous rotation: the tree follows the hand instead of snapping to
+      // scene positions. Rotating past a photo or an empty area simply selects
+      // whichever photo ends up nearest the centre (and never jumps).
+      if (gesture.rotate !== 0) {
         resetGestureRotationBudget();
-      } else if (gesture.rotate !== 0) {
-        // Turn one stop per notch of finger travel. Lifting / returning the
-        // hand ends the stroke; a larger sweep crosses more stops.
-        const step = GESTURE_ROTATION_STEP;
-        const sign = Math.sign(gesture.rotate);
-        if (state.gestureRotationSign !== 0 && state.gestureRotationSign !== sign) {
-          state.gestureRotationAccum = 0;
-        }
-        state.gestureRotationSign = sign;
-        state.gestureRotationAccum += gesture.rotate;
-        const steps = Math.trunc(state.gestureRotationAccum / step);
-        if (steps !== 0) {
-          state.gestureRotationAccum -= steps * step;
-          const direction = Math.sign(steps);
-          for (let i = 0; i < Math.abs(steps); i += 1) stage.stepPhoto(-direction);
-        }
+        stage.rotateBy(gesture.rotate);
       }
     } else if (gesture.mode === 'pan' && gesture.pan !== 0) {
       resetGestureRotationBudget();
@@ -1060,7 +1008,7 @@ function updateLightboxMeta() {
   if (!photo) return;
   const index = state.photos.findIndex((item) => item.id === photo.id);
   dom.lightboxCount.textContent = `${index + 1} / ${state.photos.length}`;
-  dom.lightboxStation.textContent = `第 ${pad2(photo.station + 1)} 幕 · ${stationName(photo.station)}`;
+  dom.lightboxStation.textContent = photo.kind === 'video' ? '视频回忆' : '照片回忆';
   const single = state.photos.length <= 1;
   dom.lightboxPrev.disabled = single;
   dom.lightboxNext.disabled = single;
@@ -1279,19 +1227,12 @@ function handleCaptionKeydown(event) {
 // ---------------------------------------------------------------------------
 
 function setupEventListeners() {
-  dom.stationRail.addEventListener('click', (event) => {
-    const button = event.target.closest('.station-item');
-    if (!button || !stage) return;
-    stage.goToStation(Number(button.dataset.station));
-    dismissHint();
-  });
-
   dom.prevStation.addEventListener('click', () => {
-    stage.stepPhoto(-1);
+    stage.rotateBy(TURN_BUTTON_STEP);
     dismissHint();
   });
   dom.nextStation.addEventListener('click', () => {
-    stage.stepPhoto(1);
+    stage.rotateBy(-TURN_BUTTON_STEP);
     dismissHint();
   });
 
@@ -1443,11 +1384,11 @@ function handleGlobalKeydown(event) {
 
   if (event.key === 'ArrowLeft') {
     event.preventDefault();
-    stage.stepPhoto(-1);
+    stage.rotateBy(TURN_BUTTON_STEP);
     dismissHint();
   } else if (event.key === 'ArrowRight') {
     event.preventDefault();
-    stage.stepPhoto(1);
+    stage.rotateBy(-TURN_BUTTON_STEP);
     dismissHint();
   } else if (event.key === '+' || event.key === '=') {
     if (event.repeat) return;
