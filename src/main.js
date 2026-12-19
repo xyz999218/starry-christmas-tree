@@ -232,10 +232,10 @@ function updateZoomUi(scale) {
 }
 
 // ---------------------------------------------------------------------------
-// Background music: public-domain "We Wish You a Merry Christmas", U.S. Marine Band (see README)
+// Background music: CC0 "Jingle Bells", Mystery Mammal (see README)
 // ---------------------------------------------------------------------------
 
-const MUSIC_VOLUME = 0.22;
+const MUSIC_VOLUME = 0.2;
 const MUSIC_PREF_KEY = 'starry-night-music-v1';
 let musicFadeToken = 0;
 

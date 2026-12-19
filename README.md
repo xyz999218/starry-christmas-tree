@@ -193,9 +193,9 @@ pnpm test         # 手势映射、回忆分配与媒体文件识别单元测试
 
 ## 背景音乐
 
-- 页面配乐现在是 **《We Wish You a Merry Christmas》— United States Marine Band**，时长约 52 秒，循环播放。就是大家熟悉的“祝你圣诞快乐”旋律；[Free Music Archive 的专辑信息](https://freemusicarchive.org/music/United_States_Marine_Band/Holiday_Music_Selections) 将其列为 Public Domain Mark 1.0，开源收藏仓库也把它归为 CC0。
-- 曲目来自 [SoundSafari/CC0-1.0-Music](https://github.com/SoundSafari/CC0-1.0-Music) 的 `chosic.com` 目录（[原始文件](<https://github.com/SoundSafari/CC0-1.0-Music/blob/main/chosic.com/United_States_Marine_Band_-_We_Wish_You_a_Merry_Christmas(chosic.com).mp3>)）。音频文件随站点保存在 `public/audio/we-wish-you-a-merry-christmas.mp3`，不依赖外部音乐 CDN；原曲未修改。
-- 浏览器不允许页面一打开就自动出声，所以音乐会在第一次点击页面、按键盘或进入场景时开始；音量从 0 平滑淡入到 22%，循环结束会继续播放。若首次自动播放被浏览器拦住，下一次点击或按键会再尝试。
+- 页面配乐现在是 **《Jingle Bells》— Mystery Mammal**，时长约 1 分 02 秒，循环播放。是带铃铛与钢琴的欢快圣诞版本；[Sonvela 的试听笔记](https://sonvela.site/library/jingle-bells-mystery-mammal) 描述它是“cheerful holiday piece … with bells and piano”，能量在 49%–63% 之间平稳起伏，响度范围约 1.3 LU，适合作循环背景。
+- 曲目来自 [SoundSafari/CC0-1.0-Music](https://github.com/SoundSafari/CC0-1.0-Music) 的 `chosic.com` 目录（[原始文件](<https://github.com/SoundSafari/CC0-1.0-Music/blob/main/chosic.com/Mystery-Mammal-Jingle-Bells(chosic.com).mp3>)）。音频文件随站点保存在 `public/audio/jingle-bells.mp3`，不依赖外部音乐 CDN；原曲未修改。
+- 浏览器不允许页面一打开就自动出声，所以音乐会在第一次点击页面、按键盘或进入场景时开始；音量从 0 平滑淡入到 20%，循环结束会继续播放。若首次自动播放被浏览器拦住，下一次点击或按键会再尝试。
 - 右上角的音符按钮可以开启 / 关闭背景音乐；关闭时淡出并暂停，再开启时从原位置继续淡入。偏好保存在当前浏览器，下次打开仍沿用；按钮会同步显示音符 / 斜杠状态和 `aria-pressed`。
 - 背景音乐和查看器里的视频声音是两条独立音轨；如果同时看带声音的视频，可以点音符按钮关掉背景音乐。
 
@@ -250,7 +250,7 @@ pnpm test         # 手势映射、回忆分配与媒体文件识别单元测试
 │  └─ utils.js                数学与动画工具
 ├─ public/
 │  ├─ models/                 hand_landmarker.task
-│  ├─ audio/                  we-wish-you-a-merry-christmas.mp3（当前背景音乐；旧曲留给缓存旧页面）
+│  ├─ audio/                  jingle-bells.mp3（当前背景音乐；旧曲留给缓存旧页面）
 │  ├─ textures/               NASA 月面旧纹理、ESO 银河照片、极光峡湾照片等
 │  └─ mediapipe/wasm/         MediaPipe WASM（SIMD 与兼容版）
 ├─ tests/                     node:test 单元测试（手势、回忆分配、媒体文件识别）
@@ -304,7 +304,7 @@ pnpm test         # 手势映射、回忆分配与媒体文件识别单元测试
 
 ### 背景音乐
 
-- **《We Wish You a Merry Christmas》— United States Marine Band**，来自 [SoundSafari/CC0-1.0-Music](https://github.com/SoundSafari/CC0-1.0-Music) 的 [chosic.com 原始文件](<https://github.com/SoundSafari/CC0-1.0-Music/blob/main/chosic.com/United_States_Marine_Band_-_We_Wish_You_a_Merry_Christmas(chosic.com).mp3>)（仓库许可证 CC0-1.0）；[Free Music Archive 专辑页](https://freemusicarchive.org/music/United_States_Marine_Band/Holiday_Music_Selections) 标记为 Public Domain Mark 1.0。音频以原样保存为 `public/audio/we-wish-you-a-merry-christmas.mp3`，未修改。之前的《Deck The Halls》和《Snowfall》文件保留用于缓存旧页面，不再作为当前配乐。
+- **《Jingle Bells》— Mystery Mammal**，来自 [SoundSafari/CC0-1.0-Music](https://github.com/SoundSafari/CC0-1.0-Music) 的 [chosic.com 原始文件](<https://github.com/SoundSafari/CC0-1.0-Music/blob/main/chosic.com/Mystery-Mammal-Jingle-Bells(chosic.com).mp3>)（仓库许可证 CC0-1.0）；[Sonvela 曲目页](https://sonvela.site/library/jingle-bells-mystery-mammal) 列明艺术家、全长 1:02、CC0 1.0 与试听响度。音频以原样保存为 `public/audio/jingle-bells.mp3`，未修改。之前的《We Wish You a Merry Christmas》《Deck The Halls》和《Snowfall》文件保留用于缓存旧页面，不再作为当前配乐。
 
 ### 开源库
 
