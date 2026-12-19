@@ -1,12 +1,12 @@
 import './style.css';
 import { Stage } from './stage.js';
 import { CameraGestureController, describeCameraError } from './gesture.js';
-import { SAMPLE_PHOTOS, samplePhotoUrl, stationName } from './content.js';
+import { stationName } from './content.js';
 import {
   MAX_PHOTOS,
+  MIN_STATIONS,
   allocateStation,
   countByStation,
-  createInitialModel,
   findPopulatedStation,
   placeLoadedPhoto,
   stationIndexForAngle,
@@ -15,7 +15,6 @@ import {
 import {
   MAX_CAPTION_LENGTH,
   cleanCaption,
-  drawFallbackPhoto,
   fileToMedia,
   isMediaFile,
   loadImage,
@@ -503,6 +502,7 @@ function updateGestureSelectionUi() {
   dom.gestureSelection.classList.remove('is-hidden');
   const photo = state.selectedPhotoId ? findPhoto(state.selectedPhotoId) : null;
 
+  const emptyTree = state.photos.length === 0;
   if (photo) {
     dom.gestureThumb.hidden = false;
     if (dom.gestureThumb.getAttribute('src') !== photo.src) dom.gestureThumb.src = photo.src;
@@ -519,8 +519,10 @@ function updateGestureSelectionUi() {
     if (dom.gestureSelectionLabel.textContent !== '手势后台运行中') {
       dom.gestureSelectionLabel.textContent = '手势后台运行中';
     }
-    if (dom.gestureSelectionHint.textContent !== '把想看的回忆星移到画面中央') {
-      dom.gestureSelectionHint.textContent = '把想看的回忆星移到画面中央';
+    const emptyHint = '先点右上角「添加回忆」，再用手势打开';
+    const hint = emptyTree ? emptyHint : '把想看的回忆星移到画面中央';
+    if (dom.gestureSelectionHint.textContent !== hint) {
+      dom.gestureSelectionHint.textContent = hint;
     }
   }
 }
@@ -570,7 +572,9 @@ function openMarkedPhotoFromGesture() {
   if (state.cameraPhase !== 'active' || state.entranceOpen || state.lightboxPhotoId) return;
   const photo = findPhoto(state.selectedPhotoId);
   if (!photo) {
-    showToast('先把想看的回忆星移到画面中央，再比 OK');
+    showToast(state.photos.length === 0
+      ? '先点右上角「添加回忆」，把第一颗回忆星挂上去'
+      : '先把想看的回忆星移到画面中央，再比 OK');
     return;
   }
   openLightbox(photo.id, { fromGesture: true });
@@ -649,7 +653,9 @@ function handleCameraPhase(phase, error) {
       hideEntranceError();
       dismissEntrance();
     }
-    showToast('手势已在后台运行 · 把想看的回忆星移到中央，比个 OK 打开');
+    showToast(state.photos.length === 0
+      ? '手势已在后台运行 · 先点右上角「添加回忆」'
+      : '手势已在后台运行 · 把想看的回忆星移到中央，比个 OK 打开');
     return;
   }
   if (phase === 'error') {
@@ -746,33 +752,10 @@ function handleGestureFrame(gesture) {
 // ---------------------------------------------------------------------------
 
 async function loadInitialPhotos() {
-  const samplePhotos = await Promise.all(
-    SAMPLE_PHOTOS.map(async (entry, index) => {
-      let src = samplePhotoUrl(entry.file);
-      let image;
-      try {
-        image = await loadImage(src);
-      } catch (error) {
-        // Keep the app beautiful even if a bundled sample is missing.
-        const fallbackCanvas = drawFallbackPhoto(entry.caption);
-        src = fallbackCanvas.toDataURL('image/jpeg', 0.9);
-        image = await loadImage(src);
-      }
-      return {
-        id: entry.id,
-        src,
-        caption: entry.caption,
-        sample: true,
-        kind: 'photo',
-        createdAt: index,
-        image,
-      };
-    }),
-  );
-
-  const model = createInitialModel(samplePhotos);
-  state.photos = model.photos;
-  state.stationCount = model.stationCount;
+  // New visitors enter an empty starry tree. Stars only appear after they add
+  // their own photos or videos; nothing is pre-hung as a bundled sample.
+  state.photos = [];
+  state.stationCount = MIN_STATIONS;
 
   const stored = await loadSavedPhotos();
   for (const record of stored) {
@@ -1494,6 +1477,9 @@ function startRenderLoop() {
 
 async function init() {
   await loadInitialPhotos();
+  // Keep the station count chosen by the empty/saved-photo loader; the Stage
+  // constructor's initial station callback must not replace it with its default.
+  const initialStationCount = state.stationCount;
 
   stage = new Stage(dom.stage, {
     onStationChange: handleStationChange,
@@ -1518,7 +1504,8 @@ async function init() {
 
   setupEventListeners();
 
-  stage.applyPhotos(state.photos, state.stationCount, {
+  state.stationCount = initialStationCount;
+  stage.applyPhotos(state.photos, initialStationCount, {
     focusStation: 0,
     immediate: true,
     preserveStation: false,
