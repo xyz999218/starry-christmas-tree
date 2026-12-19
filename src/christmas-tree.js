@@ -301,6 +301,134 @@ function tierPoint(tier, t, angle) {
 }
 
 /**
+ * Classic Christmas ornaments that sit just outside the starlit foliage:
+ * glossy glass baubles, gold drops, star crystals, hanging icicles and two
+ * shimmering garlands. Instancing keeps the whole layer to a handful of draw
+ * calls even with well over a hundred decorations.
+ */
+function createTreeDecorations(random) {
+  const group = new THREE.Group();
+  group.name = 'tree-decorations';
+  const dummy = new THREE.Object3D();
+  const color = new THREE.Color();
+
+  // Small, deep-jewelled glass beads. Keeping them tiny and muted lets the
+  // starlight remain the main material instead of turning the tree into a
+  // toy-shop display.
+  const baubleGeometry = new THREE.SphereGeometry(1, 20, 14);
+  const baubleMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    roughness: 0.11,
+    metalness: 0.28,
+    clearcoat: 1,
+    clearcoatRoughness: 0.05,
+    envMapIntensity: 1.65,
+    transparent: true,
+    opacity: 0.94,
+  });
+  const baublePalette = ['#7f2235', '#a87533', '#1f6658', '#2c4e89', '#c4c7ce', '#873d63', '#6c4c9e', '#d3bd94'];
+  const baubleCount = 58;
+  const baubles = new THREE.InstancedMesh(baubleGeometry, baubleMaterial, baubleCount);
+  baubles.name = 'glass-baubles';
+  for (let i = 0; i < baubleCount; i += 1) {
+    const y = 1.65 + Math.pow(random(), 0.86) * (TREE_TOP_Y - 2.15);
+    const angle = random() * TAU;
+    const radius = treeRadiusAt(y) * 1.05 + 0.055 + random() * 0.055;
+    const size = 0.035 + Math.pow(random(), 1.8) * 0.055;
+    dummy.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+    dummy.rotation.set(random() * 0.5, random() * TAU, random() * 0.5);
+    dummy.scale.set(size, size * (1 + random() * 0.16), size);
+    dummy.updateMatrix();
+    baubles.setMatrixAt(i, dummy.matrix);
+    color.set(baublePalette[Math.floor(random() * baublePalette.length)]);
+    baubles.setColorAt(i, color);
+  }
+  baubles.instanceMatrix.needsUpdate = true;
+  if (baubles.instanceColor) baubles.instanceColor.needsUpdate = true;
+  baubles.frustumCulled = false;
+  group.add(baubles);
+
+  const dropCount = 18;
+  const drops = new THREE.InstancedMesh(baubleGeometry, baubleMaterial, dropCount);
+  drops.name = 'glass-drops';
+  const dropPalette = ['#d1b17a', '#c6ccd4', '#d8c4a0', '#a88b62', '#e6dcc4'];
+  for (let i = 0; i < dropCount; i += 1) {
+    const y = 1.95 + random() * (TREE_TOP_Y - 2.45);
+    const angle = random() * TAU;
+    const radius = treeRadiusAt(y) * 1.06 + 0.06;
+    const width = 0.026 + random() * 0.022;
+    dummy.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+    dummy.rotation.set(0, angle, (random() - 0.5) * 0.25);
+    dummy.scale.set(width, width * (1.9 + random() * 0.8), width);
+    dummy.updateMatrix();
+    drops.setMatrixAt(i, dummy.matrix);
+    color.set(dropPalette[Math.floor(random() * dropPalette.length)]);
+    drops.setColorAt(i, color);
+  }
+  drops.instanceMatrix.needsUpdate = true;
+  if (drops.instanceColor) drops.instanceColor.needsUpdate = true;
+  drops.frustumCulled = false;
+  group.add(drops);
+
+  // Tiny gold stars and pale blue crystal sparks catch the fairy lights.
+  const starGeometry = new THREE.OctahedronGeometry(1, 0);
+  const starMaterial = new THREE.MeshStandardMaterial({
+    color: '#ffd891',
+    metalness: 0.55,
+    roughness: 0.17,
+    emissive: '#ffb35a',
+    emissiveIntensity: 0.46,
+  });
+  const starCount = 22;
+  const stars = new THREE.InstancedMesh(starGeometry, starMaterial, starCount);
+  stars.name = 'gold-star-ornaments';
+  for (let i = 0; i < starCount; i += 1) {
+    const y = 1.95 + random() * (TREE_TOP_Y - 2.65);
+    const angle = random() * TAU;
+    const radius = treeRadiusAt(y) * 1.075 + 0.07;
+    const size = 0.036 + random() * 0.035;
+    dummy.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+    dummy.rotation.set(random() * TAU, random() * TAU, random() * TAU);
+    dummy.scale.set(size, size * 1.35, size);
+    dummy.updateMatrix();
+    stars.setMatrixAt(i, dummy.matrix);
+  }
+  stars.instanceMatrix.needsUpdate = true;
+  stars.frustumCulled = false;
+  group.add(stars);
+
+  const crystalMaterial = new THREE.MeshStandardMaterial({
+    color: '#c3e0ff',
+    emissive: '#70a9e6',
+    emissiveIntensity: 0.32,
+    metalness: 0.2,
+    roughness: 0.06,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+  });
+  const crystalCount = 22;
+  const crystals = new THREE.InstancedMesh(starGeometry, crystalMaterial, crystalCount);
+  crystals.name = 'crystal-sparks';
+  for (let i = 0; i < crystalCount; i += 1) {
+    const y = 1.95 + random() * (TREE_TOP_Y - 2.65);
+    const angle = random() * TAU;
+    const radius = treeRadiusAt(y) * 1.075 + 0.06;
+    const width = 0.024 + random() * 0.02;
+    dummy.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+    dummy.rotation.set(random() * 0.6, random() * TAU, random() * 0.6);
+    dummy.scale.set(width, width * (1.65 + random() * 0.7), width);
+    dummy.updateMatrix();
+    crystals.setMatrixAt(i, dummy.matrix);
+  }
+  crystals.instanceMatrix.needsUpdate = true;
+  crystals.frustumCulled = false;
+  group.add(crystals);
+
+  return group;
+}
+
+/**
  * A Christmas tree made only of starlight: scalloped rings of stars trace its
  * tiers, a glowing mist of tiny stars fills its cone, and fairy lights spiral
  * upward around the whole silhouette. There is no solid foliage.
@@ -534,6 +662,10 @@ export class ChristmasTree {
     lights.renderOrder = 6;
     lights.frustumCulled = false;
     this.rotationGroup.add(lights);
+
+    // ---- Glass baubles, gold stars, icicles and garlands -------------------
+    this.decorations = createTreeDecorations(random);
+    this.rotationGroup.add(this.decorations);
 
     // ---- Gifts nestled in the snow ----------------------------------------
     const giftConfigs = [

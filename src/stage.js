@@ -7,7 +7,11 @@ import { ChristmasTree } from './christmas-tree.js';
 import { PhotoOrnaments } from './photo-ornaments.js';
 import { PhotoMeteorFX } from './meteor-fx.js';
 import { createEnvironment } from './sky.js';
-import { createGroundGlowTexture } from './textures.js';
+import {
+  createGroundGlowTexture,
+  createReflectionTexture,
+  createSnowGroundTexture,
+} from './textures.js';
 import { PHOTO_STAR } from './image-utils.js';
 import { treeRadiusAt } from './tree-shape.js';
 import {
@@ -82,7 +86,7 @@ export class Stage {
     this.container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2('#030816', 0.017);
+    this.scene.fog = new THREE.FogExp2('#030816', 0.012);
 
     this.camera = new THREE.PerspectiveCamera(40, 1, 0.1, 300);
     this.cameraTarget = new THREE.Vector3(0, 4.55, 0);
@@ -92,10 +96,10 @@ export class Stage {
     this.camera.lookAt(this.cameraTarget);
 
     // ---- Moonlight + soft bounce ------------------------------------------
-    this.hemisphereLight = new THREE.HemisphereLight('#8fb4ff', '#1a1228', 0.42);
+    this.hemisphereLight = new THREE.HemisphereLight('#93b9ff', '#1a1630', 0.5);
     this.scene.add(this.hemisphereLight);
 
-    const moonLight = new THREE.DirectionalLight('#b5ceff', 1.15);
+    const moonLight = new THREE.DirectionalLight('#b9d1ff', 1.32);
     moonLight.position.set(-8, 17, 11);
     moonLight.target.position.set(0, 3.2, 0);
     moonLight.castShadow = true;
@@ -114,10 +118,24 @@ export class Stage {
     // ---- Starry sky, moon, snow -------------------------------------------
     this.environment = createEnvironment(this.scene);
 
+    // Night-sky reflections for glass baubles, gold ribbons and snow.
+    const reflectionTexture = createReflectionTexture(1024, 512);
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromEquirectangular(reflectionTexture).texture;
+    this.scene.environmentIntensity = 0.72;
+    pmrem.dispose();
+    reflectionTexture.dispose();
+
     // ---- Snowy ground ------------------------------------------------------
+    const snowTexture = createSnowGroundTexture(512);
+    snowTexture.wrapS = THREE.RepeatWrapping;
+    snowTexture.wrapT = THREE.RepeatWrapping;
+    snowTexture.repeat.set(9, 9);
+    snowTexture.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
     const groundMaterial = new THREE.MeshStandardMaterial({
-      color: '#4d5f82',
-      roughness: 0.94,
+      color: '#eef4ff',
+      map: snowTexture,
+      roughness: 0.9,
       metalness: 0.0,
     });
     const ground = new THREE.Mesh(new THREE.CircleGeometry(95, 72), groundMaterial);
@@ -164,6 +182,22 @@ export class Stage {
     lightPool.position.y = 0.025;
     lightPool.renderOrder = 1;
     this.scene.add(lightPool);
+
+    const moonPoolMaterial = new THREE.MeshBasicMaterial({
+      map: createGroundGlowTexture(512),
+      color: '#97b9ff',
+      transparent: true,
+      opacity: 0.085,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest: true,
+      fog: false,
+    });
+    const moonPool = new THREE.Mesh(new THREE.PlaneGeometry(17, 12), moonPoolMaterial);
+    moonPool.rotation.x = -Math.PI / 2;
+    moonPool.position.set(4.4, 0.027, -0.6);
+    moonPool.renderOrder = 1;
+    this.scene.add(moonPool);
 
     // ---- The tree and its photo ornaments ----------------------------------
     this.tree = new ChristmasTree();

@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mulberry32, TAU } from './utils.js';
 import {
   createMoonTexture,
+  createGlowTexture,
+  createMistTexture,
   createNebulaTexture,
   createShootingStarTexture,
   createSnowflakeTexture,
@@ -55,20 +57,38 @@ const SKY_FRAGMENT = /* glsl */ `
     vec3 d = normalize(vDir);
     float h = clamp(d.y, 0.0, 1.0);
 
-    vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.34, h));
-    col = mix(col, uTop, smoothstep(0.26, 0.9, h));
+    vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.36, h));
+    col = mix(col, uTop, smoothstep(0.25, 0.92, h));
 
-    // A faint violet haze sitting just above the snow line.
-    float low = exp(-h * 9.0);
-    col += uGlow * low * 0.28;
+    // Faint violet airglow just above the snow line.
+    float low = exp(-h * 7.0);
+    col += uGlow * low * 0.22;
 
-    // Very soft, slow nebula clouds high above the tree.
+    // Slow, thin high clouds.
     float angle = atan(d.z, d.x);
     vec2 uv = vec2(angle / 6.2831853, d.y);
-    float cloud = fbm(vec2(uv.x * 4.6 + uTime * 0.002, uv.y * 6.5 + uv.x * 2.2));
-    float wisps = smoothstep(0.52, 0.88, cloud);
-    vec3 nebula = mix(vec3(0.09, 0.06, 0.2), vec3(0.06, 0.13, 0.26), smoothstep(0.1, 0.7, h));
-    col += nebula * wisps * smoothstep(0.16, 0.68, h) * 0.55;
+    float cloud = fbm(vec2(uv.x * 4.4 + uTime * 0.0015, uv.y * 6.0 + uv.x * 2.2));
+    float wisps = smoothstep(0.5, 0.88, cloud);
+    col += mix(vec3(0.05, 0.075, 0.14), vec3(0.10, 0.105, 0.18), smoothstep(0.1, 0.6, h))
+      * wisps * smoothstep(0.12, 0.7, h) * 0.5;
+
+    // The Milky Way: a soft galactic band with star clouds and dark dust rifts.
+    float lat = dot(d, normalize(vec3(0.52, 0.62, 0.58)));
+    float band = exp(-lat * lat / 0.024);
+    float core = exp(-lat * lat / 0.005);
+    vec2 muv = vec2(angle / 6.2831853 * 2.0, h * 2.2);
+    float mCloud = fbm(muv * vec2(2.4, 3.1) + vec2(1.7, 4.1));
+    float mDetail = fbm(muv * 7.0 + vec2(5.2, 1.3));
+    float mDust = fbm(muv * vec2(4.8, 6.0) + vec2(8.0, 2.2));
+    float lane = smoothstep(0.46, 0.7, mDust);
+    vec3 milkColor = mix(
+      vec3(0.08, 0.12, 0.22),
+      vec3(0.30, 0.29, 0.39),
+      clamp(mCloud * 0.7 + mDetail * 0.3, 0.0, 1.0)
+    );
+    col += milkColor * band * (0.55 + 0.45 * core) * (0.28 + 0.55 * mCloud)
+      * (1.0 - 0.42 * lane) * smoothstep(0.02, 0.3, h);
+    col *= 1.0 - 0.25 * exp(-lat * lat / 0.012) * lane * smoothstep(0.02, 0.28, h);
 
     // Slightly darker below the horizon so the snow reads as the foreground.
     col *= mix(0.55, 1.0, smoothstep(-0.22, 0.015, d.y));
@@ -433,10 +453,10 @@ export function createEnvironment(scene) {
     fragmentShader: SKY_FRAGMENT,
     uniforms: {
       uTime: { value: 0 },
-      uTop: { value: new THREE.Color('#01020a') },
-      uMid: { value: new THREE.Color('#04091b') },
-      uHorizon: { value: new THREE.Color('#12203e') },
-      uGlow: { value: new THREE.Color('#38266e') },
+      uTop: { value: new THREE.Color('#02040f') },
+      uMid: { value: new THREE.Color('#07142c') },
+      uHorizon: { value: new THREE.Color('#1d2f4c') },
+      uGlow: { value: new THREE.Color('#594878') },
     },
     side: THREE.BackSide,
     depthWrite: false,
@@ -475,13 +495,13 @@ export function createEnvironment(scene) {
     fog: false,
   });
 
-  const starsGeometry = makeStarGeometry(2800, random, { radiusMin: 62, radiusMax: 82 });
+  const starsGeometry = makeStarGeometry(3600, random, { radiusMin: 62, radiusMax: 82 });
   const stars = new THREE.Points(starsGeometry, starMaterial);
   stars.renderOrder = -900;
   stars.frustumCulled = false;
   root.add(stars);
 
-  const milkyGeometry = makeStarGeometry(1400, random, {
+  const milkyGeometry = makeStarGeometry(2200, random, {
     radiusMin: 66,
     radiusMax: 84,
     milkyWay: true,
@@ -491,7 +511,7 @@ export function createEnvironment(scene) {
   milkyWay.frustumCulled = false;
   root.add(milkyWay);
 
-  const brightGeometry = makeStarGeometry(44, random, {
+  const brightGeometry = makeStarGeometry(64, random, {
     radiusMin: 60,
     radiusMax: 78,
     bright: true,
@@ -553,23 +573,67 @@ export function createEnvironment(scene) {
   root.add(auroraB);
 
   // ---- Moon ----------------------------------------------------------------
-  const moonTexture = createMoonTexture(512);
-  const moonMaterial = new THREE.SpriteMaterial({
-    map: moonTexture,
-    color: 0xffffff,
+  const moonHaloTexture = createGlowTexture(256);
+  const moonHaloMaterial = new THREE.SpriteMaterial({
+    map: moonHaloTexture,
+    color: '#9ebfff',
     transparent: true,
-    opacity: 0.8,
+    opacity: 0.27,
     depthWrite: false,
     depthTest: true,
     blending: THREE.AdditiveBlending,
     fog: false,
+  });
+  const moonHalo = new THREE.Sprite(moonHaloMaterial);
+  moonHalo.position.set(10.1, 14.0, -54.6);
+  moonHalo.scale.setScalar(18.5);
+  moonHalo.renderOrder = -950;
+  root.add(moonHalo);
+
+  const moonTexture = createMoonTexture(768);
+  const moonMaterial = new THREE.SpriteMaterial({
+    map: moonTexture,
+    color: 0xffffff,
+    transparent: true,
+    opacity: 1,
+    depthWrite: false,
+    depthTest: true,
+    blending: THREE.NormalBlending,
+    fog: false,
     toneMapped: true,
   });
   const moon = new THREE.Sprite(moonMaterial);
-  moon.position.set(10.8, 13.6, -55);
-  moon.scale.setScalar(9.2);
-  moon.renderOrder = -950;
+  moon.position.set(10.1, 14.0, -54.5);
+  moon.scale.setScalar(7.8);
+  // Draw after the additive aurora and stars so the maria keep their contrast.
+  moon.renderOrder = -640;
   root.add(moon);
+
+  // Soft snow-mist banks give the horizon air and depth without adding scenery
+  // that would compete with the star tree.
+  const mistTexture = createMistTexture(512, 128);
+  const mistMaterialFar = new THREE.MeshBasicMaterial({
+    map: mistTexture,
+    color: '#b4c8e9',
+    transparent: true,
+    opacity: 0.19,
+    depthWrite: false,
+    depthTest: true,
+    fog: false,
+    blending: THREE.NormalBlending,
+  });
+  const mistMaterialNear = mistMaterialFar.clone();
+  mistMaterialNear.color.set('#a8c0e6');
+  mistMaterialNear.opacity = 0.13;
+  const mistFar = new THREE.Mesh(new THREE.PlaneGeometry(96, 10), mistMaterialFar);
+  mistFar.position.set(0, 2.1, -35);
+  mistFar.renderOrder = -812;
+  root.add(mistFar);
+  const mistNear = new THREE.Mesh(new THREE.PlaneGeometry(64, 5.6), mistMaterialNear);
+  mistNear.position.set(0, 1.0, -24);
+  mistNear.renderOrder = -806;
+  root.add(mistNear);
+
 
   // ---- Shooting stars ------------------------------------------------------
   const shootingStarTexture = createShootingStarTexture();
@@ -682,6 +746,10 @@ export function createEnvironment(scene) {
     auroraB.position.x = 11 + Math.sin(seconds * 0.027 + 1.8) * 2.4;
     swirlGroup.rotation.y = seconds * 0.022;
     nebulaMaterial.opacity = 0.35 + Math.sin(seconds * 0.21) * 0.035;
+    mistFar.position.x = Math.sin(seconds * 0.021) * 1.8;
+    mistNear.position.x = Math.sin(seconds * 0.028 + 1.4) * 1.3;
+    mistMaterialFar.opacity = 0.19 + Math.sin(seconds * 0.13) * 0.018;
+    mistMaterialNear.opacity = 0.13 + Math.sin(seconds * 0.17 + 1.1) * 0.014;
 
     for (const star of shootingStars) {
       if (!star.active) {
