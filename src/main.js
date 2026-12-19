@@ -136,7 +136,7 @@ let dragDepth = 0;
 let animationStarted = false;
 
 const LIGHTBOX_ZOOM_MAX = 4;
-/** After a one-finger wave exits the viewer, ignore the trailing wave. */
+/** After a two-finger wave exits the viewer, ignore the trailing wave. */
 const VIEWER_EXIT_COOLDOWN_MS = 450;
 /**
  * A short deliberate horizontal stroke advances one stop. This is fixed and
@@ -605,8 +605,8 @@ function setGestureStatus(gesture) {
     } else if (gesture.mode === 'rotate') {
       mode = 'rotate';
       label = state.lightboxPhotoId
-        ? '观看中 · 手掌左右移动照片'
-        : '手掌左右 · 转动星夜';
+        ? (gesture.twoFinger ? '观看中 · 双指左右挥动退出' : '观看中 · 左右移动照片')
+        : '手指或手掌左右 · 转动星夜';
     } else if (gesture.mode === 'pan') {
       mode = 'pan';
       label = state.lightboxPhotoId
@@ -614,12 +614,10 @@ function setGestureStatus(gesture) {
         : '四指上下 · 移动画面';
     } else if (gesture.pointerActive) {
       label = state.lightboxPhotoId
-        ? (state.lightboxZoom > 1.0001
-          ? '观看中 · 手掌左右 / 四指上下移动照片'
-          : '观看中 · 单指左右挥动退出')
-        : '手掌左右旋转 · 四指上下弯动';
+        ? '观看中 · 一根放大 / 两根缩小 · 双指左右挥动退出'
+        : '手指或手掌左右旋转 · 四指上下弯动';
     } else {
-      label = '伸出手掌移动 · 一根放大 / 两根缩小';
+      label = '伸出手指或手掌移动 · 一根放大 / 两根缩小';
     }
   } else if (gesture.hadHand) {
     label = '把手放回画面里';
@@ -700,17 +698,18 @@ function handleGestureFrame(gesture) {
     return;
   }
   // While the viewer is open the tree stays still. One/two fingers zoom the
-  // displayed photo; once enlarged, the same horizontal / vertical movement
-  // gestures pan it. Waving one finger leaves only after returning to 100%,
-  // so panning back and forth cannot accidentally close the viewer.
+  // displayed photo; once enlarged, horizontal / vertical movement pans it.
+  // Waving two raised fingers closes the viewer at any zoom level. Two-finger
+  // sideways movement is reserved for that exit (and zooming), not panning.
   if (state.lightboxPhotoId) {
     const zoomed = state.lightboxZoom > 1.0001;
-    if (gesture.hasHand && gesture.waveTriggered && !zoomed) {
+    if (gesture.hasHand && gesture.waveTriggered) {
       state.gestureCooldownUntil = performance.now() + VIEWER_EXIT_COOLDOWN_MS;
       closeLightbox();
     } else if (gesture.hasHand && (gesture.mode === 'zoom-in' || gesture.mode === 'zoom-out')) {
       zoomLightboxBy(gesture.zoom);
-    } else if (gesture.hasHand && zoomed && gesture.mode === 'rotate' && gesture.rotate !== 0) {
+    } else if (gesture.hasHand && zoomed && !gesture.twoFinger
+      && gesture.mode === 'rotate' && gesture.rotate !== 0) {
       panLightboxByNormalized(
         -gesture.rotate / DEFAULT_GESTURE_OPTIONS.rotateSensitivity,
         0,

@@ -136,18 +136,20 @@ export function measureHandTilt(landmarks) {
 /**
  * Pure gesture interpreter for MediaPipe's 21 hand landmarks.
  *
- *  - Move the palm left / right              -> turn the tree by the travel distance
+ *  - Move raised fingers or the palm left / right -> turn the tree by the travel distance
  *  - Bend the four fingers up / down relative to the wrist -> pan
  *  - Hold one finger still               -> zoom in
  *  - Hold two fingers still (V)          -> zoom out
  *  - Hold an OK sign                     -> open the marked memory
- *  - Wave one finger left / right        -> exit the viewer (consumed by main.js)
+ *  - Wave two raised fingers left / right -> exit the viewer (consumed by main.js)
  *
- * Horizontal travel follows the palm centre, keeping it independent of finger
- * bending and curl noise. Vertical travel follows the average of the four
- * fingertips relative to the wrist, so moving the whole hand (or lifting the
- * arm) does not pan; only bending the fingers does. A rolling net-displacement window filters out small hand adjustments
- * before they can start an operation; zoom uses a separate stillness timer so
+ * With one or two raised fingers, horizontal travel follows their fingertips;
+ * with an open or closed hand it follows the palm centre, keeping turning
+ * independent of finger-bending noise. Vertical travel follows the average of
+ * the four fingertips relative to the wrist, so moving the whole hand (or
+ * lifting the arm) does not pan; only bending the fingers does. A rolling
+ * net-displacement window filters out small hand adjustments before they can
+ * start an operation; zoom uses a separate stillness timer so
  * landmark jitter cannot interrupt a held one/two-finger pose. Deliberate
  * movement always wins over zoom.
  *
@@ -251,16 +253,18 @@ export class HandGestureMapper {
         : handTilt < this.options.horizontalTiltEnter;
     }
 
-    // When pointing with one finger, X follows that fingertip (the easy "point
-    // and slide" turn). With an open/closed/two-finger hand X follows the palm
-    // centre (wrist + four knuckles), so finger bending cannot be mistaken for
-    // turning. Y always follows the four fingertips relative to the wrist, so
-    // moving the whole hand does not pan; only bending the fingers does.
+    // With one or two raised fingers, X follows the raised fingertips (the easy
+    // "point and slide" turn; two fingers are the natural turn pose too). With
+    // an open or closed hand X follows the palm centre (wrist + four knuckles),
+    // so finger bending cannot be mistaken for turning. Y always follows the
+    // four fingertips relative to the wrist, so moving the whole hand does not
+    // pan; only bending the fingers does.
     const indexTip = landmarks[8];
     const indexTargetX = 1 - indexTip.x;
+    const twoFingerTargetX = 1 - (indexTip.x + landmarks[12].x) / 2;
     const palmPoints = [wrist, landmarks[5], landmarks[9], landmarks[13], landmarks[17]];
     const palmX = palmPoints.reduce((sum, point) => sum + point.x, 0) / palmPoints.length;
-    const targetX = oneFinger ? indexTargetX : 1 - palmX;
+    const targetX = oneFinger ? indexTargetX : (twoFinger ? twoFingerTargetX : 1 - palmX);
     const targetY = (
       landmarks[8].y
       + landmarks[12].y
@@ -268,9 +272,9 @@ export class HandGestureMapper {
       + landmarks[20].y
     ) / 4 - wrist.y;
 
-    // One-finger wave: used by the viewer to exit. It watches raw horizontal
-    // oscillation, independent of the tree rotation ratchet.
-    const waveTriggered = this._updateWave(indexTargetX, oneFinger && !okNow, dt);
+    // Two-finger wave: used by the viewer to exit. It watches the midpoint of
+    // the index and middle fingertips, independent of the rotation ratchet.
+    const waveTriggered = this._updateWave(twoFingerTargetX, twoFinger && !okNow, dt);
 
     if (!this.tracking) {
       this.tracking = true;
@@ -450,7 +454,7 @@ export class HandGestureMapper {
   }
 
   /**
-   * Detect a deliberate left/right wave with exactly one finger. A new
+   * Detect a deliberate left/right wave with exactly two raised fingers. A new
    * direction is only counted after the fingertip has travelled `waveAmplitude`
    * back from its last peak; the whole swing must finish inside `waveWindow`.
    * The trigger is edge-like, so holding the wave does not keep firing.

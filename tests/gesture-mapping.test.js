@@ -25,6 +25,7 @@ function makeHand({
   y = 0.5,
   ratios = [1.6, 1.6, 1.6, 1.6],
   indexDx = 0,
+  middleDx = 0,
   indexDy = 0,
   otherDy = 0,
   pinch = false,
@@ -42,6 +43,7 @@ function makeHand({
     landmarks[tip] = { x, y: wristY - 0.2 * ratios[index] };
   });
   landmarks[8].x += indexDx;
+  landmarks[12].x += middleDx;
   landmarks[8].y += indexDy;
   landmarks[12].y += otherDy;
   landmarks[16].y += otherDy;
@@ -294,25 +296,25 @@ test('a partial finger return latches the reset until the hand pauses', () => {
   assert.equal(outwardAgain.resetting, true);
 });
 
-test('waving one finger triggers once after a direction reversal and rearms after lowering it', () => {
+test('waving two fingers triggers once after a direction reversal and rearms after lowering them', () => {
   const mapper = new HandGestureMapper(OPTIONS);
-  mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: ONE }), DT);
-  const out = mapper.update(makeHand({ x: 0.58, y: 0.5, ratios: ONE }), DT);
+  mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: TWO }), DT);
+  const out = mapper.update(makeHand({ x: 0.58, y: 0.5, ratios: TWO }), DT);
   assert.equal(out.waveTriggered, false);
-  const back = mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: ONE }), DT);
+  const back = mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: TWO }), DT);
   assert.equal(back.waveTriggered, true);
-  const held = mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: ONE }), DT);
+  const held = mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: TWO }), DT);
   assert.equal(held.waveTriggered, false);
 
   mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: OPEN }), DT);
-  mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: ONE }), DT);
-  mapper.update(makeHand({ x: 0.58, y: 0.5, ratios: ONE }), DT);
-  const again = mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: ONE }), DT);
+  mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: TWO }), DT);
+  mapper.update(makeHand({ x: 0.58, y: 0.5, ratios: TWO }), DT);
+  const again = mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: TWO }), DT);
   assert.equal(again.waveTriggered, true);
 });
 
-test('only one finger can wave; two fingers and open hands do not exit', () => {
-  for (const ratios of [OPEN, TWO, NEUTRAL, CLOSED]) {
+test('only two fingers can wave; one finger and open hands do not exit', () => {
+  for (const ratios of [OPEN, ONE, NEUTRAL, CLOSED]) {
     const mapper = new HandGestureMapper(OPTIONS);
     mapper.update(makeHand({ x: 0.5, y: 0.5, ratios }), DT);
     mapper.update(makeHand({ x: 0.58, y: 0.5, ratios }), DT);
@@ -323,14 +325,14 @@ test('only one finger can wave; two fingers and open hands do not exit', () => {
 
 test('a one-way move or a tiny wiggle does not trigger the wave exit', () => {
   const moving = new HandGestureMapper(OPTIONS);
-  moving.update(makeHand({ x: 0.5, y: 0.5, ratios: ONE }), DT);
-  const oneWay = moving.update(makeHand({ x: 0.58, y: 0.5, ratios: ONE }), DT);
+  moving.update(makeHand({ x: 0.5, y: 0.5, ratios: TWO }), DT);
+  const oneWay = moving.update(makeHand({ x: 0.58, y: 0.5, ratios: TWO }), DT);
   assert.equal(oneWay.waveTriggered, false);
 
   const tiny = new HandGestureMapper(OPTIONS);
-  tiny.update(makeHand({ x: 0.5, y: 0.5, ratios: ONE }), DT);
-  tiny.update(makeHand({ x: 0.52, y: 0.5, ratios: ONE }), DT);
-  const result = tiny.update(makeHand({ x: 0.5, y: 0.5, ratios: ONE }), DT);
+  tiny.update(makeHand({ x: 0.5, y: 0.5, ratios: TWO }), DT);
+  tiny.update(makeHand({ x: 0.52, y: 0.5, ratios: TWO }), DT);
+  const result = tiny.update(makeHand({ x: 0.5, y: 0.5, ratios: TWO }), DT);
   assert.equal(result.waveTriggered, false);
 });
 
@@ -355,6 +357,19 @@ test('a pointing hand can also steer with its fingertip without moving the palm'
   const turned = mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: ONE, indexDx: -0.08 }), DT);
   assert.equal(turned.mode, 'rotate');
   closeTo(turned.rotate, 0.08 * TURN_PER_FINGER);
+  assert.equal(turned.zoom, 1);
+});
+
+test('two raised fingers turn the tree by their sideways travel while the palm stays still', () => {
+  const mapper = new HandGestureMapper(OPTIONS);
+  mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: TWO }), DT);
+  const turned = mapper.update(
+    makeHand({ x: 0.5, y: 0.5, ratios: TWO, indexDx: -0.08, middleDx: -0.08 }),
+    DT,
+  );
+  assert.equal(turned.mode, 'rotate');
+  closeTo(turned.rotate, 0.08 * TURN_PER_FINGER);
+  assert.equal(turned.pan, 0);
   assert.equal(turned.zoom, 1);
 });
 
