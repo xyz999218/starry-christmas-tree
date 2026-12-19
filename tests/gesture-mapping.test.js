@@ -258,31 +258,30 @@ test('bending fingers no longer pans; only the whole hand moving vertically does
   assert.equal(bent.rotate, 0);
 });
 
-test('a horizontal gesture locks out vertical hand movement until the hand rests', () => {
+test('turning and then moving down hands over to panning without a rest', () => {
   const mapper = new HandGestureMapper(OPTIONS);
   mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: OPEN }), DT);
   const turned = mapper.update(makeHand({ x: 0.42, y: 0.5, ratios: OPEN }), DT);
   assert.ok(turned.rotate > 0);
+  assert.equal(turned.pan, 0);
 
   const downward = mapper.update(
     makeHand({ x: 0.42, y: 0.68, ratios: OPEN }),
     DT,
   );
-  assert.equal(downward.mode, 'idle', 'vertical drift must not leak into a horizontal gesture');
-  assert.equal(downward.pan, 0);
+  assert.equal(downward.mode, 'pan');
+  assert.ok(downward.pan > 0);
   assert.equal(downward.rotate, 0);
   assert.equal(downward.zoom, 1);
 
-  // Rest at this height to release the locked axis, then move further down.
-  rest(mapper, () => makeHand({
-    x: 0.42, y: 0.68, ratios: OPEN,
-  }), 8);
-  const loweredMore = mapper.update(
-    makeHand({ x: 0.42, y: 0.84, ratios: OPEN }),
+  // Handing straight back to sideways works in the next frame, too.
+  const turnedAgain = mapper.update(
+    makeHand({ x: 0.34, y: 0.68, ratios: OPEN }),
     DT,
   );
-  assert.equal(loweredMore.mode, 'pan');
-  assert.ok(loweredMore.pan > 0);
+  assert.equal(turnedAgain.mode, 'rotate');
+  assert.ok(turnedAgain.rotate > 0);
+  assert.equal(turnedAgain.pan, 0);
 });
 
 test('waving two fingers triggers once after a direction reversal and rearms after lowering them', () => {
@@ -437,48 +436,52 @@ test('moving the whole hand upward pans in the opposite direction', () => {
   assert.equal(result.rotate, 0);
 });
 
-test('diagonal hand movement locks to its stronger axis until the hand rests', () => {
+test('diagonal hand movement turns and pans together; axis handoff needs no rest', () => {
   const mapper = new HandGestureMapper(OPTIONS);
   mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: OPEN }), DT);
 
-  // Move the hand slightly sideways while lowering it clearly. The vertical
-  // hand movement is stronger, so this frame pans.
-  const panned = mapper.update(
-    makeHand({ x: 0.52, y: 0.64, ratios: OPEN }),
+  // Move left and down at the same time: this is one smooth 2D navigation,
+  // not a competition where the stronger axis locks the other one out.
+  const diagonal = mapper.update(
+    makeHand({ x: 0.44, y: 0.62, ratios: OPEN }),
     DT,
   );
-  assert.equal(panned.mode, 'pan');
-  assert.ok(panned.pan > 0);
-  assert.equal(panned.rotate, 0);
+  assert.equal(diagonal.mode, 'navigate');
+  assert.ok(diagonal.rotate > 0);
+  assert.ok(diagonal.pan > 0);
+  assert.equal(diagonal.zoom, 1);
 
-  // Now move sideways clearly at that height. The axis is still locked to
-  // vertical, so this must not start turning.
-  const locked = mapper.update(
-    makeHand({ x: 0.38, y: 0.64, ratios: OPEN }),
+  // Straight sideways at the same height: pan stops at once.
+  const sideways = mapper.update(
+    makeHand({ x: 0.36, y: 0.62, ratios: OPEN }),
     DT,
   );
-  assert.equal(locked.mode, 'idle');
-  assert.equal(locked.rotate, 0);
-  assert.equal(locked.pan, 0);
+  assert.equal(sideways.mode, 'rotate');
+  assert.ok(sideways.rotate > 0);
+  assert.equal(sideways.pan, 0);
 
-  // Rest to release the vertical lock, then the sideways motion turns.
-  rest(mapper, () => makeHand({
-    x: 0.38, y: 0.64, ratios: OPEN,
-  }), 8);
-  const turned = mapper.update(
-    makeHand({ x: 0.3, y: 0.64, ratios: OPEN }),
+  // Straight down at the same width: turn stops, pan takes over in the next
+  // frame without first resting.
+  const downward = mapper.update(
+    makeHand({ x: 0.36, y: 0.76, ratios: OPEN }),
     DT,
   );
-  assert.equal(turned.mode, 'rotate');
-  closeTo(turned.rotate, 0.08 * TURN_PER_FINGER);
-  assert.equal(turned.pan, 0);
+  assert.equal(downward.mode, 'pan');
+  assert.ok(downward.pan > 0);
+  assert.equal(downward.rotate, 0);
+});
 
-  const rotated = new HandGestureMapper(OPTIONS);
-  rotated.update(makeHand({ x: 0.5, y: 0.5 }), DT);
-  const firstTurn = rotated.update(makeHand({ x: 0.42, y: 0.49 }), DT);
-  assert.equal(firstTurn.mode, 'rotate');
-  closeTo(firstTurn.rotate, 0.08 * TURN_PER_FINGER);
-  assert.equal(firstTurn.pan, 0);
+test('a little vertical drift during a sideways sweep does not pan', () => {
+  const mapper = new HandGestureMapper(OPTIONS);
+  mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: OPEN }), DT);
+  const first = mapper.update(makeHand({ x: 0.42, y: 0.505, ratios: OPEN }), DT);
+  assert.equal(first.mode, 'rotate');
+  assert.ok(first.rotate > 0);
+  assert.equal(first.pan, 0);
+  const second = mapper.update(makeHand({ x: 0.38, y: 0.508, ratios: OPEN }), DT);
+  assert.equal(second.mode, 'rotate');
+  assert.ok(second.rotate > 0);
+  assert.equal(second.pan, 0);
 });
 
 test('a natural-pace hand move downward still pans after smoothing', () => {

@@ -15,7 +15,7 @@ export const DEFAULT_GESTURE_OPTIONS = Object.freeze({
   resetTravel: 0.02,
   /** Seconds of stillness after a reset before a new finger action may start. */
   resetRearm: 0.16,
-  /** Seconds of stillness after which the movement axis releases. */
+  /** Seconds of stillness after which engaged movement axes disengage. */
   gestureRest: 0.2,
   /** Hold a zoom pose still this long before it changes the size; movement wins. */
   poseDwell: 0.16,
@@ -153,9 +153,12 @@ export function measureHandTilt(landmarks) {
  *
  * Rotation is direct and relative: every horizontal movement turns the tree
  * immediately and moving back turns back. There is no home-ratchet latch.
- * Each gesture locks to one axis until the hand rests: sideways movement
- * ignores vertical drift and vertical movement ignores sideways drift. Wrist
- * tilt is not used as a pause, because that could freeze a sideways sweep.
+ * X and Y are independent relative axes, like moving a 2D cursor: a hand that
+ * turns and slides diagonally drives both the tree and the vertical camera at
+ * once, and moving from one axis into the other needs no pause. Each axis has
+ * its own intent threshold and stays engaged while there is real movement, so
+ * small drift on the other axis cannot trigger a phantom pan. Wrist tilt is not
+ * used as a pause, because that could freeze a sideways sweep.
  */
 export class HandGestureMapper {
   constructor(options = {}) {
@@ -172,6 +175,8 @@ export class HandGestureMapper {
     this.okHoldSeconds = 0;
     this.okLatched = false;
     this.pointerAxis = null;
+    this.xEngaged = false;
+    this.yEngaged = false;
     this.swipeHomeX = null;
     this.swipeDirection = 0;
     this.swipeExtreme = 0;
@@ -313,7 +318,7 @@ export class HandGestureMapper {
     let rotate = 0;
     let pan = 0;
     let zoom = 1;
-    const deliberateMotion = this.intentX || this.intentY;
+    const deliberateMotion = this.intentX || this.intentY || this.xEngaged || this.yEngaged;
 
     if (okNow) {
       // OK takes over navigation; steady the cursor until it is released.
@@ -328,53 +333,39 @@ export class HandGestureMapper {
       // Movement always wins over zoom, including while fingers change shape.
       this.stillSeconds = 0;
 
-      // Lock one axis per gesture. Choose it only once that axis has real
-      // intent, and compare travel against each axis's own activation
-      // threshold rather than a single noisy frame.
-      if (this.pointerAxis === null) {
-        const xActive = this.intentX && horizontal;
-        const yActive = this.intentY && vertical;
-        if (xActive || yActive) {
-          const xTravel = Math.abs(this.cursorX - motionAnchor.x);
-          const yTravel = Math.abs(this.cursorY - motionAnchor.y);
-          if (xActive && !yActive) this.pointerAxis = 'x';
-          else if (yActive && !xActive) this.pointerAxis = 'y';
-          else {
-            this.pointerAxis = xTravel / this.options.motionTravelX
-              >= yTravel / this.options.motionTravelY ? 'x' : 'y';
-          }
-        }
-      }
+      // Independent two-axis navigation. The first real travel on an axis
+      // engages it; afterwards the axis follows every frame until the hand
+      // rests. Nothing is "locked out": a diagonal move drives turn + pan at
+      // once, and an L-shaped move hands over from one axis to the other
+      // immediately, without pausing.
+      const xActive = horizontal && (this.xEngaged || this.intentX);
+      const yActive = vertical && (this.yEngaged || this.intentY);
+      this.xEngaged = xActive;
+      this.yEngaged = yActive;
 
-      if (this.pointerAxis === 'x') {
-        if (horizontal) {
-          mode = 'rotate';
-          // Direct relative movement: moving back turns back immediately.
-          // There is no home-ratchet latch that could block further turns.
-          rotate = dx * this.options.rotateSensitivity;
-        }
-      } else if (this.pointerAxis === 'y' && vertical) {
+      if (xActive) {
+        // Direct relative movement: moving back turns back immediately.
+        // There is no home-ratchet latch that could block further turns.
+        rotate = dx * this.options.rotateSensitivity;
+      }
+      if (yActive) {
         pan = dy - Math.sign(dy) * this.options.deadZoneY;
-        mode = 'pan';
       }
 
-      const intentActive = this.pointerAxis === 'x'
-        ? this.intentX
-        : (this.pointerAxis === 'y' && this.intentY);
-      if (!intentActive) {
-        mode = 'idle';
-        rotate = 0;
-        pan = 0;
-      }
+      if (xActive && yActive) mode = 'navigate';
+      else if (xActive) mode = 'rotate';
+      else if (yActive) mode = 'pan';
     } else {
-      // Still hand. A reset needs a short pause before the next stroke.
+      // Still hand. After a short rest both axes let go, ready for a fresh
+      // stroke. While an axis is still engaged, reversing within it is smooth.
       this.stillSeconds += dt;
       if (this.rotateReturning && this.stillSeconds >= this.options.resetRearm) {
         this._clearRotationSegment();
-        this.pointerAxis = null;
       }
       if (this.stillSeconds >= this.options.gestureRest) {
         this.pointerAxis = null;
+        this.xEngaged = false;
+        this.yEngaged = false;
       }
     }
 
@@ -545,6 +536,8 @@ export class HandGestureMapper {
 
   _resetMotion() {
     this.pointerAxis = null;
+    this.xEngaged = false;
+    this.yEngaged = false;
     this._clearRotationSegment();
   }
 

@@ -565,6 +565,11 @@ function setGestureStatus(gesture) {
     } else if (gesture.mode === 'zoom-out') {
       mode = 'zoom-out';
       label = '握拳 · 正在缩小';
+    } else if (gesture.mode === 'navigate') {
+      mode = 'navigate';
+      label = state.lightboxPhotoId
+        ? '观看中 · 同时移动照片'
+        : '斜着移动 · 同时转动和上下移动';
     } else if (gesture.mode === 'rotate') {
       mode = 'rotate';
       label = state.lightboxPhotoId
@@ -671,14 +676,18 @@ function handleGestureFrame(gesture) {
       closeLightbox();
     } else if (gesture.hasHand && (gesture.mode === 'zoom-in' || gesture.mode === 'zoom-out')) {
       zoomLightboxBy(gesture.zoom);
-    } else if (gesture.hasHand && zoomed && !gesture.twoFinger
-      && gesture.mode === 'rotate' && gesture.rotate !== 0) {
-      panLightboxByNormalized(
-        -gesture.rotate / DEFAULT_GESTURE_OPTIONS.rotateSensitivity,
-        0,
-      );
-    } else if (gesture.hasHand && zoomed && gesture.mode === 'pan' && gesture.pan !== 0) {
-      panLightboxByNormalized(0, gesture.pan);
+    } else if (gesture.hasHand && zoomed) {
+      // Both axes may move in the same frame. Two-finger sideways motion stays
+      // reserved for the wave-exit gesture, while vertical pan is always safe.
+      if (!gesture.twoFinger && gesture.rotate !== 0) {
+        panLightboxByNormalized(
+          -gesture.rotate / DEFAULT_GESTURE_OPTIONS.rotateSensitivity,
+          0,
+        );
+      }
+      if (gesture.pan !== 0) {
+        panLightboxByNormalized(0, gesture.pan);
+      }
     }
     resetGestureRotationBudget();
     setGestureStatus(gesture);
@@ -698,21 +707,24 @@ function handleGestureFrame(gesture) {
     if (gesture.okTriggered) {
       resetGestureRotationBudget();
       openMarkedPhotoFromGesture();
-    } else if (gesture.mode === 'rotate') {
-      // Continuous rotation: the tree follows the hand instead of snapping to
-      // scene positions. Rotating past a photo or an empty area simply selects
-      // whichever photo ends up nearest the centre (and never jumps).
-      if (gesture.rotate !== 0) {
+    } else {
+      // Continuous two-axis navigation. A diagonal or an L-shaped hand move can
+      // turn the tree and move the camera vertically in the same frame; there
+      // is no axis latch to release before the next direction takes effect.
+      const rotating = gesture.rotate !== 0;
+      const panning = gesture.pan !== 0;
+      if (rotating) {
         resetGestureRotationBudget();
         stage.rotateBy(gesture.rotate);
       }
-    } else if (gesture.mode === 'pan' && gesture.pan !== 0) {
-      resetGestureRotationBudget();
-      stage.panByNormalized(gesture.pan, 1);
-    } else if (gesture.mode === 'pan') {
-      resetGestureRotationBudget();
-    } else if (gesture.zoom !== 1 && (gesture.mode === 'zoom-in' || gesture.mode === 'zoom-out')) {
-      stage.zoomBy(gesture.zoom);
+      if (panning) {
+        resetGestureRotationBudget();
+        stage.panByNormalized(gesture.pan, 1);
+      }
+      if (!rotating && !panning && gesture.zoom !== 1
+        && (gesture.mode === 'zoom-in' || gesture.mode === 'zoom-out')) {
+        stage.zoomBy(gesture.zoom);
+      }
     }
   } else if (!gesture.hasHand || state.entranceOpen) {
     resetGestureRotationBudget();

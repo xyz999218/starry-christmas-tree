@@ -953,6 +953,11 @@ body.gesture-background .stage-hint {
   box-shadow: 0 0 0 4px rgba(168, 242, 200, 0.14), 0 0 18px rgba(168, 242, 200, 0.7);
 }
 
+.camera-live[data-gesture="navigate"] .cam-dot {
+  background: #b8ecff;
+  box-shadow: 0 0 0 4px rgba(184, 236, 255, 0.14), 0 0 18px rgba(184, 236, 255, 0.72);
+}
+
 .camera-live[data-gesture="zoom-in"] .cam-dot {
   background: var(--gold-bright);
   box-shadow: 0 0 0 4px rgba(244, 208, 141, 0.14), 0 0 18px rgba(244, 208, 141, 0.7);
