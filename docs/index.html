@@ -9,8 +9,8 @@
       content="星夜圣诞树：一棵由星光组成的圣诞树。把照片和视频藏进星星里，用手势转动星夜、调整圣诞树的大小。"
     />
     <title>星夜圣诞树 · 把回忆藏进星海</title>
-    <script type="module" crossorigin src="./assets/index-Lwz8N_MI.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DEXqGTVr.css">
+    <script type="module" crossorigin src="./assets/index-mWzxW1kS.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-7e2LREpK.css">
   </head>
   <body class="entrance-open">
     <div id="app">
@@ -86,6 +86,14 @@
               <path d="M3.5 12.2h17M12 8v12.5" />
               <path d="M12 8C9.4 8 7 7.1 7 5.2S8.6 2.8 10.1 3.7 12 8 12 8Zm0 0c2.6 0 5-.9 5-2.8s-1.6-2.4-3.1-1.5S12 8 12 8Z" />
               <path d="M8.2 20.5h7.6" />
+            </svg>
+          </button>
+          <button id="btn-music" class="round-btn music-btn is-on" type="button" title="关闭背景音乐" aria-label="背景音乐：开" aria-pressed="true">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 18V5l10-2v13M9 9l10-2" />
+              <circle cx="6.4" cy="18" r="2.6" />
+              <circle cx="16.4" cy="16" r="2.6" />
+              <path class="music-off-slash" d="M4 4l16 16" />
             </svg>
           </button>
           <button id="btn-manage" class="round-btn" type="button" title="批量管理回忆" aria-label="批量管理回忆">
@@ -394,6 +402,7 @@
       </div>
 
       <input id="gift-file-input" type="file" hidden />
+      <audio id="bg-music" src="./audio/snowfall.mp3" loop preload="none"></audio>
 
       <div id="drop-overlay" class="drop-overlay" aria-hidden="true">
         <div class="drop-card">

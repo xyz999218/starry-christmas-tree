@@ -1707,6 +1707,23 @@ body.gesture-background .stage-hint {
   color: #ffdca6;
 }
 
+#btn-music {
+  color: #cfe7ff;
+}
+
+#btn-music.is-off {
+  color: #8792ad;
+}
+
+#btn-music .music-off-slash {
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+#btn-music.is-off .music-off-slash {
+  opacity: 1;
+}
+
 .gift-card .btn[disabled] {
   cursor: wait;
   opacity: 0.55;
@@ -2514,6 +2531,14 @@ body.is-dragging .drop-overlay {
   .top-actions .btn-light {
     padding: 9px 12px;
     font-size: 12.5px;
+  }
+
+  .top-actions .btn-light span {
+    display: none;
+  }
+
+  .top-actions .btn-light {
+    padding: 9px 10px;
   }
 
   .round-btn {

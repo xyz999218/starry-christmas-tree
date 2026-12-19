@@ -57,6 +57,8 @@ const dom = {
   enterGift: $('#enter-gift'),
   btnUpload: $('#btn-upload'),
   btnGift: $('#btn-gift'),
+  btnMusic: $('#btn-music'),
+  bgMusic: $('#bg-music'),
   btnManage: $('#btn-manage'),
   btnFullscreen: $('#btn-fullscreen'),
   fileInput: $('#file-input'),
@@ -160,6 +162,7 @@ const state = {
   treeReplacing: false,
   uploadBusy: false,
   persistFailed: false,
+  musicEnabled: true,
   hintDismissed: false,
   gestureLabel: '',
   selectedPhotoId: null,
@@ -226,6 +229,120 @@ function updateZoomUi(scale) {
   dom.zoomReadout.textContent = `${percent}%`;
   dom.zoomReadout.classList.toggle('is-custom', percent !== 100);
   dom.zoomReadout.setAttribute('aria-label', `当前视图放大 ${percent}%，点击恢复 100%`);
+}
+
+// ---------------------------------------------------------------------------
+// Background music: CC0 "Snowfall" by TRG Banks (see README)
+// ---------------------------------------------------------------------------
+
+const MUSIC_VOLUME = 0.3;
+const MUSIC_PREF_KEY = 'starry-night-music-v1';
+let musicFadeToken = 0;
+
+function readMusicPreference() {
+  try {
+    return window.localStorage.getItem(MUSIC_PREF_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+function saveMusicPreference() {
+  try {
+    window.localStorage.setItem(MUSIC_PREF_KEY, state.musicEnabled ? 'on' : 'off');
+  } catch {
+    // Private mode may reject localStorage; the toggle still works for this visit.
+  }
+}
+
+function updateMusicUi() {
+  if (!dom.btnMusic) return;
+  const on = state.musicEnabled;
+  dom.btnMusic.classList.toggle('is-on', on);
+  dom.btnMusic.classList.toggle('is-off', !on);
+  dom.btnMusic.setAttribute('aria-pressed', String(on));
+  dom.btnMusic.setAttribute('aria-label', `背景音乐：${on ? '开' : '关'}`);
+  dom.btnMusic.title = on ? '关闭背景音乐' : '开启背景音乐';
+}
+
+function fadeMusicTo(target, duration = 900, done = null) {
+  const audio = dom.bgMusic;
+  if (!audio) return;
+  const token = ++musicFadeToken;
+  const start = audio.volume;
+  const started = performance.now();
+  const tick = (now) => {
+    if (token !== musicFadeToken) return;
+    const progress = duration <= 0 ? 1 : Math.min(1, (now - started) / duration);
+    const eased = progress * progress * (3 - 2 * progress);
+    audio.volume = clamp(start + (target - start) * eased, 0, 1);
+    if (progress < 1) window.requestAnimationFrame(tick);
+    else if (done) done();
+  };
+  window.requestAnimationFrame(tick);
+}
+
+async function startMusicIfEnabled({ force = false } = {}) {
+  const audio = dom.bgMusic;
+  if (!audio || !state.musicEnabled) return false;
+  if (state.entranceOpen && !force) return false;
+  if (!audio.paused) {
+    if (audio.volume < MUSIC_VOLUME - 0.02) fadeMusicTo(MUSIC_VOLUME, 500);
+    return true;
+  }
+  musicFadeToken += 1;
+  audio.volume = 0;
+  try {
+    await audio.play();
+  } catch {
+    // Autoplay policies can block the first attempt. Keep the preference on;
+    // the next pointer/key gesture retries once the browser allows audio.
+    return false;
+  }
+  if (!state.musicEnabled || state.entranceOpen && !force) {
+    audio.pause();
+    return false;
+  }
+  fadeMusicTo(MUSIC_VOLUME, 1400);
+  return true;
+}
+
+function stopMusic() {
+  const audio = dom.bgMusic;
+  if (!audio) return;
+  if (audio.paused) {
+    audio.volume = 0;
+    return;
+  }
+  fadeMusicTo(0, 650, () => {
+    if (!state.musicEnabled) audio.pause();
+  });
+}
+
+async function toggleMusic() {
+  state.musicEnabled = !state.musicEnabled;
+  saveMusicPreference();
+  updateMusicUi();
+  if (state.musicEnabled) {
+    const started = await startMusicIfEnabled({ force: true });
+    if (!started) showToast('浏览器暂时不允许播放，点一下页面任意位置就会继续。', 3200);
+    else showToast('背景音乐已开启', 2200);
+  } else {
+    stopMusic();
+    showToast('背景音乐已关闭', 2200);
+  }
+}
+
+function handleMusicError() {
+  if (!dom.bgMusic) return;
+  state.musicEnabled = false;
+  saveMusicPreference();
+  updateMusicUi();
+  showToast('背景音乐没有加载成功，已切换为静音。', 3800);
+}
+
+function unlockMusicFromGesture() {
+  if (state.musicEnabled) startMusicIfEnabled({ force: true }).catch(() => {});
 }
 
 function syncStationUi(stationCount, activeIndex) {
@@ -928,6 +1045,7 @@ function dismissEntrance() {
   }, 900);
   setStageInteractionEnabled();
   startHintTimer();
+  startMusicIfEnabled().catch(() => {});
 }
 
 function isCameraBusy() {
@@ -1875,6 +1993,11 @@ function setupEventListeners() {
     }
   });
 
+  dom.btnMusic.addEventListener('click', toggleMusic);
+  dom.bgMusic?.addEventListener('error', handleMusicError);
+  document.addEventListener('pointerdown', unlockMusicFromGesture, { passive: true });
+  document.addEventListener('keydown', unlockMusicFromGesture);
+
   dom.btnFullscreen.addEventListener('click', toggleFullscreen);
   document.addEventListener('fullscreenchange', () => {
     const active = Boolean(document.fullscreenElement);
@@ -2090,6 +2213,8 @@ function startRenderLoop() {
 }
 
 async function init() {
+  state.musicEnabled = readMusicPreference();
+  updateMusicUi();
   await loadInitialPhotos();
   const linkCodeAtBoot = readLinkCodeFromHash();
   state.giftMeta = readStoredGiftMeta();
@@ -2171,6 +2296,8 @@ async function init() {
       hydrateCloudFromUrl,
       clearCloudState,
       updateCloudUi,
+      toggleMusic,
+      startMusicIfEnabled,
       zoomLightboxBy,
       panLightboxByNormalized,
       handleGestureFrame,

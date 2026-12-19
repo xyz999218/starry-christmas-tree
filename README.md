@@ -191,6 +191,14 @@ pnpm test         # 手势映射、回忆分配与媒体文件识别单元测试
 | 键盘 `C` | 开启 / 关闭后台手势（出错时重试） |
 | 键盘 `F` | 切换全屏 |
 
+## 背景音乐
+
+- 页面配乐是 **《Snowfall》— TRG Banks**，时长约 2 分 36 秒，循环播放；曲目收录在 GitHub 的 [SoundSafari/CC0-1.0-Music](https://github.com/SoundSafari/CC0-1.0-Music) 仓库中，使用 **CC0 1.0 Universal（公有领域）** 许可，可自由使用与再分发。
+- 音频文件随站点保存在 `public/audio/snowfall.mp3`，不依赖外部音乐 CDN；原曲未修改。
+- 浏览器不允许页面一打开就自动出声，所以音乐会在第一次点击页面、按键盘或进入场景时开始；音量从 0 平滑淡入到 30%，循环结束会继续播放。若首次自动播放被浏览器拦住，下一次点击或按键会再尝试。
+- 右上角的音符按钮可以开启 / 关闭背景音乐；关闭时淡出并暂停，再开启时从原位置继续淡入。偏好保存在当前浏览器，下次打开仍沿用；按钮会同步显示音符 / 斜杠状态和 `aria-pressed`。
+- 背景音乐和查看器里的视频声音是两条独立音轨；如果同时看带声音的视频，可以点音符按钮关掉背景音乐。
+
 ## 画面与交互细节
 
 - **星光圣诞树**：树形仍由 7 层起伏的“星环”、锥面星尘和体积内漂浮的星点组成。装饰层是克制的珠宝感小件：58 颗深色玻璃珠（香槟金、珍珠与红绿蓝宝石色配比）、18 颗香槟金/珍珠色水滴、22 颗金色小星、22 颗冰蓝晶体小星，以及沿两条弧线排开的 140 颗极小金色串珠；全部随树一起转动，没有夸张的大球或粗丝带。
@@ -237,6 +245,7 @@ pnpm test         # 手势映射、回忆分配与媒体文件识别单元测试
 │  └─ utils.js                数学与动画工具
 ├─ public/
 │  ├─ models/                 hand_landmarker.task
+│  ├─ audio/                  Snowfall.mp3（CC0 背景音乐）
 │  └─ mediapipe/wasm/         MediaPipe WASM（SIMD 与兼容版）
 ├─ tests/                     node:test 单元测试（手势、回忆分配、媒体文件识别）
 ├─ server.mjs                 零依赖静态服务器
@@ -286,6 +295,10 @@ pnpm test         # 手势映射、回忆分配与媒体文件识别单元测试
 
 - [MediaPipe Hand Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker)（Google AI Edge，Apache-2.0）。`public/models/hand_landmarker.task` 取自 [faunris/ai-hand-tracking](https://github.com/faunris/ai-hand-tracking/tree/main/data) 的同一模型文件；WASM 来自 `@mediapipe/tasks-vision@0.10.21`。
 - 手势控制使用 `HandLandmarker` 的 21 个关键点，未使用任何云端推理。
+
+### 背景音乐
+
+- **《Snowfall》— TRG Banks**，来自 [SoundSafari/CC0-1.0-Music](https://github.com/SoundSafari/CC0-1.0-Music) 的 `chosic.com` 目录（[原始文件](<https://github.com/SoundSafari/CC0-1.0-Music/blob/main/chosic.com/TRG_Banks_-_03_-_Snowfall(chosic.com).mp3>)）。仓库采用 [CC0-1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/) 公有领域许可；音频以原样保存为 `public/audio/snowfall.mp3`，未修改。
 
 ### 开源库
 
