@@ -769,7 +769,10 @@ async function copyCloudLink() {
   let copied = false;
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      await navigator.clipboard.writeText(link);
+      await Promise.race([
+        navigator.clipboard.writeText(link),
+        new Promise((_, reject) => window.setTimeout(() => reject(new Error('clipboard timeout')), 1200)),
+      ]);
       copied = true;
     }
   } catch {
