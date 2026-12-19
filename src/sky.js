@@ -590,7 +590,10 @@ export function createEnvironment(scene) {
   moonHalo.renderOrder = -950;
   root.add(moonHalo);
 
-  const moonTexture = createMoonTexture(768);
+  // The real LROC colour map is reprojected into a shaded disc at build time
+  // (NASA SVS CGI Moon Kit, public domain). A lightweight procedural disc is
+  // kept as an immediate fallback while the PNG loads.
+  const moonTexture = createMoonTexture(320);
   const moonMaterial = new THREE.SpriteMaterial({
     map: moonTexture,
     color: 0xffffff,
@@ -608,6 +611,12 @@ export function createEnvironment(scene) {
   // Draw after the additive aurora and stars so the maria keep their contrast.
   moon.renderOrder = -640;
   root.add(moon);
+  new THREE.TextureLoader().load('./textures/moon-disc.png', (texture) => {
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 4;
+    moonMaterial.map = texture;
+    moonMaterial.needsUpdate = true;
+  }, undefined, () => {});
 
   // Soft snow-mist banks give the horizon air and depth without adding scenery
   // that would compete with the star tree.

@@ -11,6 +11,7 @@ import {
   createGroundGlowTexture,
   createReflectionTexture,
   createSnowGroundTexture,
+  createSnowNormalTexture,
 } from './textures.js';
 import { PHOTO_STAR } from './image-utils.js';
 import { treeRadiusAt } from './tree-shape.js';
@@ -132,10 +133,17 @@ export class Stage {
     snowTexture.wrapT = THREE.RepeatWrapping;
     snowTexture.repeat.set(9, 9);
     snowTexture.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+    const snowNormalTexture = createSnowNormalTexture(512);
+    snowNormalTexture.wrapS = THREE.RepeatWrapping;
+    snowNormalTexture.wrapT = THREE.RepeatWrapping;
+    snowNormalTexture.repeat.set(9, 9);
+    snowNormalTexture.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
     const groundMaterial = new THREE.MeshStandardMaterial({
       color: '#eef4ff',
       map: snowTexture,
-      roughness: 0.9,
+      normalMap: snowNormalTexture,
+      normalScale: new THREE.Vector2(0.22, 0.22),
+      roughness: 0.86,
       metalness: 0.0,
     });
     const ground = new THREE.Mesh(new THREE.CircleGeometry(95, 72), groundMaterial);
@@ -144,9 +152,14 @@ export class Stage {
     ground.receiveShadow = true;
     this.scene.add(ground);
 
+    const driftNormalTexture = snowNormalTexture.clone();
+    driftNormalTexture.needsUpdate = true;
+    driftNormalTexture.repeat.set(2, 1);
     const driftMaterial = new THREE.MeshStandardMaterial({
-      color: '#9fb4d6',
-      roughness: 0.95,
+      color: '#d3e0f5',
+      normalMap: driftNormalTexture,
+      normalScale: new THREE.Vector2(0.18, 0.18),
+      roughness: 0.86,
       metalness: 0.0,
     });
     const driftGeometry = new THREE.SphereGeometry(1, 24, 14);

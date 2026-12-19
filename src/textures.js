@@ -50,6 +50,21 @@ function fbm2D(x, y, seed = 1, octaves = 4) {
   return value / total;
 }
 
+/** Seamlessly tileable pseudo-noise built from integer-frequency sine waves. */
+function periodicNoise2D(u, v, seed = 1, terms = 6, maxFrequency = 4) {
+  let value = 0;
+  let total = 0;
+  for (let i = 0; i < terms; i += 1) {
+    const kx = 1 + Math.floor(hash2D(i, 1, seed) * maxFrequency);
+    const ky = 1 + Math.floor(hash2D(i, 2, seed) * maxFrequency);
+    const phase = hash2D(i, 3, seed) * Math.PI * 2;
+    const amplitude = 1 / (1 + i * 0.24);
+    value += Math.sin((u * kx + v * ky) * Math.PI * 2 + phase) * amplitude;
+    total += amplitude;
+  }
+  return value / total;
+}
+
 /** Soft, round glow used for halos and light pools. */
 export function createGlowTexture(size = 256) {
   const canvas = makeCanvas(size, size);
@@ -404,15 +419,15 @@ export function createSnowGroundTexture(size = 512) {
       // Periodic waves keep the tiled ground seamless.
       const waves = Math.sin(u * tau * 3 + Math.sin(v * tau * 2) * 0.8) * 0.5
         + Math.sin(v * tau * 4 + Math.sin(u * tau * 3) * 0.6) * 0.34;
-      const clouds = fbm2D(u * 7, v * 7, seed, 4) - 0.5;
-      const grain = fbm2D(u * 43, v * 43, seed + 9, 2) - 0.5;
+      const clouds = periodicNoise2D(u, v, seed, 6, 4) * 0.55;
+      const grain = periodicNoise2D(u, v, seed + 9, 6, 17) * 0.5;
       const sparkleHash = hash2D(x, y, seed + 37);
-      let base = 154 + waves * 9 + clouds * 30 + grain * 24;
+      let base = 171 + waves * 3 + clouds * 30 + grain * 18;
       if (sparkleHash > 0.9965) base += (sparkleHash - 0.9965) * 9000;
       const index = (y * size + x) * 4;
-      data[index] = Math.max(0, Math.min(255, base * 0.85));
+      data[index] = Math.max(0, Math.min(255, base * 0.87));
       data[index + 1] = Math.max(0, Math.min(255, base * 0.95));
-      data[index + 2] = Math.max(0, Math.min(255, base * 1.13));
+      data[index + 2] = Math.max(0, Math.min(255, base * 1.1));
       data[index + 3] = 255;
     }
   }
@@ -428,6 +443,81 @@ export function createSnowGroundTexture(size = 512) {
     ctx.fill();
   }
   return finish(canvas);
+}
+
+/** Subtle moonlit snow drift relief (tangent-space normal map). */
+export function createSnowNormalTexture(size = 512) {
+  const canvas = makeCanvas(size, size);
+  const ctx = canvas.getContext('2d');
+  const heights = new Float32Array(size * size);
+  const tau = Math.PI * 2;
+  const seed = 61;
+  const heightAt = (u, v) => {
+    const dunes = Math.sin(u * tau * 2 + Math.sin(v * tau * 1.5) * 0.9) * 0.2
+      + Math.sin(v * tau * 1.3 + Math.sin(u * tau * 2) * 0.7) * 0.12;
+    const clouds = periodicNoise2D(u, v, seed, 6, 4) * 0.78;
+    const fine = periodicNoise2D(u, v, seed + 3, 4, 13) * 0.18;
+    return dunes + clouds + fine;
+  };
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      heights[y * size + x] = heightAt(x / size, y / size);
+    }
+  }
+  const image = ctx.createImageData(size, size);
+  const data = image.data;
+  const strength = 24;
+  for (let y = 0; y < size; y += 1) {
+    const up = (y - 1 + size) % size;
+    const down = (y + 1) % size;
+    for (let x = 0; x < size; x += 1) {
+      const left = (x - 1 + size) % size;
+      const right = (x + 1) % size;
+      const dx = (heights[y * size + right] - heights[y * size + left]) * strength;
+      const dy = (heights[down * size + x] - heights[up * size + x]) * strength;
+      let nx = -dx;
+      let ny = dy;
+      let nz = 1;
+      const length = Math.hypot(nx, ny, nz);
+      nx /= length;
+      ny /= length;
+      nz /= length;
+      const index = (y * size + x) * 4;
+      data[index] = Math.round((nx * 0.5 + 0.5) * 255);
+      data[index + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      data[index + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      data[index + 3] = 255;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  return finish(canvas, { srgb: false });
+}
+
+/** Fine wrapping-paper grain used as a cheap bump map on the gifts. */
+export function createPaperGrainTexture(size = 256) {
+  const canvas = makeCanvas(size, size);
+  const ctx = canvas.getContext('2d');
+  const image = ctx.createImageData(size, size);
+  const data = image.data;
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const fine = (hash2D(x, y, 19) - 0.5) * 62;
+      const fibres = Math.sin(x * 0.55 + Math.sin(y * 0.08) * 2.2) * 9
+        + Math.sin(y * 0.31 + x * 0.09) * 7;
+      const coarse = (valueNoise2D(x * 0.045, y * 0.045, 23) - 0.5) * 44;
+      const value = Math.max(0, Math.min(255, 128 + fine + fibres + coarse));
+      const index = (y * size + x) * 4;
+      data[index] = value;
+      data[index + 1] = value;
+      data[index + 2] = value;
+      data[index + 3] = 255;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  const texture = finish(canvas, { srgb: false });
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  return texture;
 }
 
 export function createShootingStarTexture(width = 512, height = 64) {
