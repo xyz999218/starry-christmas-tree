@@ -601,12 +601,12 @@ function setGestureStatus(gesture) {
       label = '一根手指 · 正在放大';
     } else if (gesture.mode === 'zoom-out') {
       mode = 'zoom-out';
-      label = '两根手指 · 正在缩小';
+      label = '握拳 · 正在缩小';
     } else if (gesture.mode === 'rotate') {
       mode = 'rotate';
       label = state.lightboxPhotoId
         ? (gesture.twoFinger ? '观看中 · 双指左右挥动退出' : '观看中 · 左右移动照片')
-        : '手指或手掌左右 · 转动星夜';
+        : (gesture.twoFinger ? '双指左右 · 转动星夜' : '伸出手指或张开手掌');
     } else if (gesture.mode === 'pan') {
       mode = 'pan';
       label = state.lightboxPhotoId
@@ -614,10 +614,10 @@ function setGestureStatus(gesture) {
         : '四指上下 · 移动画面';
     } else if (gesture.pointerActive) {
       label = state.lightboxPhotoId
-        ? '观看中 · 一根放大 / 两根缩小 · 双指左右挥动退出'
-        : '手指或手掌左右旋转 · 四指上下弯动';
+        ? '观看中 · 一根放大 / 握拳缩小 · 双指左右挥动退出'
+        : '双指左右转动 · 四指上下弯动';
     } else {
-      label = '伸出手指或手掌移动 · 一根放大 / 两根缩小';
+      label = '双指左右转动 · 握拳缩小';
     }
   } else if (gesture.hadHand) {
     label = '把手放回画面里';
@@ -735,23 +735,28 @@ function handleGestureFrame(gesture) {
     if (gesture.okTriggered) {
       resetGestureRotationBudget();
       openMarkedPhotoFromGesture();
-    } else if (gesture.mode === 'rotate' && gesture.rotate !== 0) {
-      // Turn one stop per notch of finger travel. Lifting / returning the hand
-      // ends the stroke; a larger sweep crosses more stops and moves further.
-      const step = GESTURE_ROTATION_STEP;
-      const sign = Math.sign(gesture.rotate);
-      if (state.gestureRotationSign !== 0 && state.gestureRotationSign !== sign) {
-        state.gestureRotationAccum = 0;
-      }
-      state.gestureRotationSign = sign;
-      state.gestureRotationAccum += gesture.rotate;
-      const steps = Math.trunc(state.gestureRotationAccum / step);
-      if (steps !== 0) {
-        state.gestureRotationAccum -= steps * step;
-        const direction = Math.sign(steps);
-        // Positive finger rotation used to increase targetRotation, which shifts
-        // the active station index down by one.
-        for (let i = 0; i < Math.abs(steps); i += 1) stage.stepPhoto(-direction);
+    } else if (gesture.mode === 'rotate') {
+      if (!gesture.twoFinger) {
+        // Only the two raised fingers turn the tree. A pointing finger or an
+        // open palm moving sideways is ignored here, so one-finger zoom-in and
+        // four-finger vertical bending never cause an accidental turn.
+        resetGestureRotationBudget();
+      } else if (gesture.rotate !== 0) {
+        // Turn one stop per notch of finger travel. Lifting / returning the
+        // hand ends the stroke; a larger sweep crosses more stops.
+        const step = GESTURE_ROTATION_STEP;
+        const sign = Math.sign(gesture.rotate);
+        if (state.gestureRotationSign !== 0 && state.gestureRotationSign !== sign) {
+          state.gestureRotationAccum = 0;
+        }
+        state.gestureRotationSign = sign;
+        state.gestureRotationAccum += gesture.rotate;
+        const steps = Math.trunc(state.gestureRotationAccum / step);
+        if (steps !== 0) {
+          state.gestureRotationAccum -= steps * step;
+          const direction = Math.sign(steps);
+          for (let i = 0; i < Math.abs(steps); i += 1) stage.stepPhoto(-direction);
+        }
       }
     } else if (gesture.mode === 'pan' && gesture.pan !== 0) {
       resetGestureRotationBudget();

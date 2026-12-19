@@ -126,13 +126,22 @@ test('holding one finger still zooms in', () => {
   assert.equal(result.rotate, 0);
 });
 
-test('holding two fingers still zooms out', () => {
+test('holding a closed fist still zooms out', () => {
+  const mapper = new HandGestureMapper(OPTIONS);
+  mapper.update(makeHand({ ratios: CLOSED }), DT);
+  const result = mapper.update(makeHand({ ratios: CLOSED }), DT);
+  assert.equal(result.mode, 'zoom-out');
+  assert.equal(result.twoFinger, false);
+  assert.ok(Math.abs(result.zoom - Math.exp(-ZOOM_RATE * DT)) < 1e-12);
+});
+
+test('holding two raised fingers still does not zoom out', () => {
   const mapper = new HandGestureMapper(OPTIONS);
   mapper.update(makeHand({ ratios: TWO }), DT);
   const result = mapper.update(makeHand({ ratios: TWO }), DT);
-  assert.equal(result.mode, 'zoom-out');
+  assert.equal(result.mode, 'idle');
   assert.equal(result.twoFinger, true);
-  assert.ok(Math.abs(result.zoom - Math.exp(-ZOOM_RATE * DT)) < 1e-12);
+  assert.equal(result.zoom, 1);
 });
 
 test('a frame rate change changes zoom speed proportionally', () => {
@@ -142,8 +151,8 @@ test('a frame rate change changes zoom speed proportionally', () => {
   assert.ok(Math.abs(fastFrame.zoom - Math.exp(ZOOM_RATE * 0.05)) < 1e-12);
 });
 
-test('wide open, closed and neutral hands keep the current size', () => {
-  for (const ratios of [OPEN, CLOSED, NEUTRAL]) {
+test('wide open and neutral hands keep the current size', () => {
+  for (const ratios of [OPEN, NEUTRAL]) {
     const mapper = new HandGestureMapper(OPTIONS);
     mapper.update(makeHand({ ratios }), DT);
     const result = mapper.update(makeHand({ ratios }), DT);
@@ -398,7 +407,7 @@ test('bending all four fingertips up or down pans by their average travel', () =
   assert.equal(result.rotate, 0);
 });
 
-test('small tracked-hand jitter does not prevent a held one/two-finger zoom', () => {
+test('small tracked-hand jitter does not prevent a held one-finger or fist zoom', () => {
   const mapper = new HandGestureMapper({ cursorSmoothing: 0.93 });
   const frame = 1 / 30;
   mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: ONE }), frame);
@@ -417,14 +426,14 @@ test('small tracked-hand jitter does not prevent a held one/two-finger zoom', ()
   assert.ok(zoomInFrames > 30, `jitter should not block zoom, got ${zoomInFrames} frames`);
 
   const out = new HandGestureMapper({ cursorSmoothing: 0.93 });
-  out.update(makeHand({ x: 0.5, y: 0.5, ratios: TWO }), frame);
+  out.update(makeHand({ x: 0.5, y: 0.5, ratios: CLOSED }), frame);
   let zoomOutFrames = 0;
   for (let i = 1; i <= 60; i += 1) {
     const result = out.update(
       makeHand({
         x: 0.5 + Math.cos(i * 1.4) * 0.003,
         y: 0.5 + Math.sin(i * 1.1) * 0.003,
-        ratios: TWO,
+        ratios: CLOSED,
       }),
       frame,
     );
@@ -448,7 +457,7 @@ test('a pointing hand turns with its palm and zooms in when held still', () => {
   assert.equal(moved.zoom, 1);
 });
 
-test('moving a closed fist navigates and a still fist does not zoom', () => {
+test('a moving closed fist does not zoom; a still closed fist zooms out', () => {
   const mapper = new HandGestureMapper(OPTIONS);
   mapper.update(makeHand({ x: 0.5, ratios: CLOSED }), DT);
   const moving = mapper.update(makeHand({ x: 0.42, ratios: CLOSED }), DT);
@@ -459,8 +468,8 @@ test('moving a closed fist navigates and a still fist does not zoom', () => {
   const rested = new HandGestureMapper(OPTIONS);
   rested.update(makeHand({ x: 0.5, ratios: CLOSED }), DT);
   const still = rested.update(makeHand({ x: 0.5, ratios: CLOSED }), DT);
-  assert.equal(still.mode, 'idle');
-  assert.equal(still.zoom, 1);
+  assert.equal(still.mode, 'zoom-out');
+  assert.ok(still.zoom < 1);
 });
 
 test('bending the fingers down pans the picture instead of zooming, even when the palm is open', () => {
