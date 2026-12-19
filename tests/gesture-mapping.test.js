@@ -267,6 +267,18 @@ test('vertical travel follows all four fingertips, not just the index', () => {
   assert.ok(Math.abs(result.pan - (0.03 - 0.0006)) < 1e-9);
 });
 
+test('sideways drift from a curling index finger does not hijack vertical bending', () => {
+  const mapper = new HandGestureMapper(OPTIONS);
+  mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: OPEN }), DT);
+  const result = mapper.update(
+    makeHand({ x: 0.5, y: 0.5, ratios: OPEN, indexDx: 0.04, indexDy: 0.03, otherDy: 0.03 }),
+    DT,
+  );
+  assert.equal(result.mode, 'pan');
+  assert.ok(result.pan > 0);
+  assert.equal(result.rotate, 0);
+});
+
 test('a partial finger return latches the reset until the hand pauses', () => {
   const mapper = new HandGestureMapper(OPTIONS);
   mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: OPEN }), DT);
@@ -322,13 +334,19 @@ test('a one-way move or a tiny wiggle does not trigger the wave exit', () => {
   assert.equal(result.waveTriggered, false);
 });
 
-test('moving only the index finger turns the tree with a still palm', () => {
+test('palm travel turns the tree; curling the index finger alone does not', () => {
   const mapper = new HandGestureMapper(OPTIONS);
   mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: OPEN }), DT);
-  const result = mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: OPEN, indexDx: 0.08 }), DT);
-  assert.equal(result.mode, 'rotate');
-  closeTo(result.rotate, -0.08 * TURN_PER_FINGER);
-  assert.equal(result.zoom, 1);
+  const fingerOnly = mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: OPEN, indexDx: 0.08 }), DT);
+  assert.notEqual(fingerOnly.mode, 'rotate');
+  assert.equal(fingerOnly.rotate, 0);
+
+  const moved = new HandGestureMapper(OPTIONS);
+  moved.update(makeHand({ x: 0.5, y: 0.5, ratios: OPEN }), DT);
+  const palm = moved.update(makeHand({ x: 0.42, y: 0.5, ratios: OPEN }), DT);
+  assert.equal(palm.mode, 'rotate');
+  closeTo(palm.rotate, 0.08 * TURN_PER_FINGER);
+  assert.equal(palm.zoom, 1);
 });
 
 test('bending all four fingertips up or down pans by their average travel', () => {
@@ -379,7 +397,7 @@ test('small tracked-hand jitter does not prevent a held one/two-finger zoom', ()
   assert.ok(zoomOutFrames > 30, `jitter should not block zoom-out, got ${zoomOutFrames} frames`);
 });
 
-test('a pointing hand steers with its finger and zooms in when held still', () => {
+test('a pointing hand turns with its palm and zooms in when held still', () => {
   const mapper = new HandGestureMapper(OPTIONS);
   const pointing = () => makeHand({ x: 0.5, y: 0.5, ratios: ONE });
   mapper.update(pointing(), DT);
@@ -388,7 +406,7 @@ test('a pointing hand steers with its finger and zooms in when held still', () =
   assert.equal(still.mode, 'zoom-in');
   assert.ok(still.zoom > 1);
 
-  const moved = mapper.update(makeHand({ x: 0.5, y: 0.5, ratios: ONE, indexDx: -0.08 }), DT);
+  const moved = mapper.update(makeHand({ x: 0.42, y: 0.5, ratios: ONE }), DT);
   assert.equal(moved.mode, 'rotate');
   closeTo(moved.rotate, 0.08 * TURN_PER_FINGER);
   assert.equal(moved.zoom, 1);

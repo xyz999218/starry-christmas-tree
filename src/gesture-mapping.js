@@ -136,17 +136,17 @@ export function measureHandTilt(landmarks) {
 /**
  * Pure gesture interpreter for MediaPipe's 21 hand landmarks.
  *
- *  - Move the index finger left / right -> turn the tree by the travel distance
+ *  - Move the palm left / right              -> turn the tree by the travel distance
  *  - Bend the four fingers up / down relative to the wrist -> pan
  *  - Hold one finger still               -> zoom in
  *  - Hold two fingers still (V)          -> zoom out
  *  - Hold an OK sign                     -> open the marked memory
  *  - Wave one finger left / right        -> exit the viewer (consumed by main.js)
  *
- * The pointer is the index fingertip for horizontal travel. Vertical travel
- * follows the average of the four fingertips relative to the wrist, so moving
- * the whole hand (or lifting the arm) does not pan; only bending the fingers
- * does. A rolling net-displacement window filters out small hand adjustments
+ * Horizontal travel follows the palm centre, keeping it independent of finger
+ * bending and curl noise. Vertical travel follows the average of the four
+ * fingertips relative to the wrist, so moving the whole hand (or lifting the
+ * arm) does not pan; only bending the fingers does. A rolling net-displacement window filters out small hand adjustments
  * before they can start an operation; zoom uses a separate stillness timer so
  * landmark jitter cannot interrupt a held one/two-finger pose. Deliberate
  * movement always wins over zoom.
@@ -250,11 +250,16 @@ export class HandGestureMapper {
         : handTilt < this.options.horizontalTiltEnter;
     }
 
-    // X follows the index fingertip (mirrored to match the selfie preview). Y
-    // follows the four fingertips relative to the wrist, so moving the whole
-    // hand does not pan; only bending the fingers up/down does.
+    // X follows the palm centre (wrist + the four knuckles), mirrored to match
+    // the selfie preview. Using the palm instead of the index fingertip keeps
+    // horizontal turning independent of finger bends and curl noise. Y follows
+    // the four fingertips relative to the wrist, so moving the whole hand does
+    // not pan; only bending the fingers up/down does.
     const indexTip = landmarks[8];
-    const targetX = 1 - indexTip.x;
+    const indexTargetX = 1 - indexTip.x;
+    const palmPoints = [wrist, landmarks[5], landmarks[9], landmarks[13], landmarks[17]];
+    const palmX = palmPoints.reduce((sum, point) => sum + point.x, 0) / palmPoints.length;
+    const targetX = 1 - palmX;
     const targetY = (
       landmarks[8].y
       + landmarks[12].y
@@ -264,7 +269,7 @@ export class HandGestureMapper {
 
     // One-finger wave: used by the viewer to exit. It watches raw horizontal
     // oscillation, independent of the tree rotation ratchet.
-    const waveTriggered = this._updateWave(targetX, oneFinger && !okNow, dt);
+    const waveTriggered = this._updateWave(indexTargetX, oneFinger && !okNow, dt);
 
     if (!this.tracking) {
       this.tracking = true;
@@ -329,11 +334,24 @@ export class HandGestureMapper {
       // shape. This lets bending the four fingers down pan the picture down.
       this.stillSeconds = 0;
 
-      // Lock one axis per gesture. Horizontal movement must not leak into a
-      // vertical pan and vice versa; a short pause releases the lock.
+      // Lock one axis per gesture. Choose it only once that axis has real
+      // intent, and compare travel against each axis's own activation
+      // threshold. A single noisy frame can no longer lock horizontal and
+      // hide a deliberate four-finger vertical bend.
       if (this.pointerAxis === null) {
-        this.pointerAxis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
-        if (this.pointerAxis === 'y') this._clearRotationSegment();
+        const xActive = this.intentX && horizontal;
+        const yActive = this.intentY && vertical;
+        if (xActive || yActive) {
+          const xTravel = Math.abs(this.cursorX - motionAnchor.x);
+          const yTravel = Math.abs(this.cursorY - motionAnchor.y);
+          if (xActive && !yActive) this.pointerAxis = 'x';
+          else if (yActive && !xActive) this.pointerAxis = 'y';
+          else {
+            this.pointerAxis = xTravel / this.options.motionTravelX
+              >= yTravel / this.options.motionTravelY ? 'x' : 'y';
+          }
+          if (this.pointerAxis === 'y') this._clearRotationSegment();
+        }
       }
 
       if (this.pointerAxis === 'x') {
@@ -341,12 +359,14 @@ export class HandGestureMapper {
           mode = 'rotate';
           rotate = this._rotateFromHorizontal();
         }
-      } else if (vertical) {
+      } else if (this.pointerAxis === 'y' && vertical) {
         pan = dy - Math.sign(dy) * this.options.deadZoneY;
         mode = 'pan';
       }
 
-      const intentActive = this.pointerAxis === 'x' ? this.intentX : this.intentY;
+      const intentActive = this.pointerAxis === 'x'
+        ? this.intentX
+        : (this.pointerAxis === 'y' && this.intentY);
       if (!intentActive) {
         mode = 'idle';
         rotate = 0;

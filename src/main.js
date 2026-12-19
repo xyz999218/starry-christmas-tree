@@ -1,6 +1,7 @@
 import './style.css';
 import { Stage } from './stage.js';
 import { CameraGestureController, describeCameraError } from './gesture.js';
+import { DEFAULT_GESTURE_OPTIONS } from './gesture-mapping.js';
 import { stationName } from './content.js';
 import {
   MAX_PHOTOS,
@@ -72,6 +73,7 @@ const dom = {
   gestureSelectionHint: $('#gesture-selection-hint'),
   gestureSelectionStop: $('#gesture-selection-stop'),
   lightbox: $('#lightbox'),
+  lightboxViewport: $('.lb-media-viewport'),
   lightboxImg: $('#lightbox-img'),
   lightboxVideo: $('#lightbox-video'),
   lightboxCaption: $('#lightbox-caption'),
@@ -106,6 +108,9 @@ const state = {
   lightboxReturnFocus: null,
   lightboxVideoToken: 0,
   lightboxZoom: 1,
+  lightboxPanX: 0,
+  lightboxPanY: 0,
+  lightboxDrag: null,
   gestureRotationAccum: 0,
   gestureRotationSign: 0,
   gestureCooldownUntil: 0,
@@ -587,7 +592,7 @@ function openMarkedPhotoFromGesture() {
 
 function setGestureStatus(gesture) {
   let mode = 'idle';
-  let label = '伸出手指，开始互动';
+  let label = '伸出手掌，开始互动';
   if (gesture.hasHand) {
     if (gesture.mode === 'ok') {
       mode = 'ok';
@@ -601,19 +606,21 @@ function setGestureStatus(gesture) {
     } else if (gesture.mode === 'rotate') {
       mode = 'rotate';
       label = state.lightboxPhotoId
-        ? '观看中 · 单指左右挥动退出'
-        : '手指左右 · 转动星夜';
+        ? '观看中 · 手掌左右移动照片'
+        : '手掌左右 · 转动星夜';
     } else if (gesture.mode === 'pan') {
       mode = 'pan';
       label = state.lightboxPhotoId
-        ? '观看中 · 单指左右挥动退出'
+        ? '观看中 · 四指上下移动照片'
         : '四指上下 · 移动画面';
     } else if (gesture.pointerActive) {
       label = state.lightboxPhotoId
-        ? '观看中 · 一根放大 / 两根缩小 · 单指左右挥动退出'
-        : '食指左右旋转 · 四指上下弯动';
+        ? (state.lightboxZoom > 1.0001
+          ? '观看中 · 手掌左右 / 四指上下移动照片'
+          : '观看中 · 单指左右挥动退出')
+        : '手掌左右旋转 · 四指上下弯动';
     } else {
-      label = '伸出手指移动 · 一根放大 / 两根缩小';
+      label = '伸出手掌移动 · 一根放大 / 两根缩小';
     }
   } else if (gesture.hadHand) {
     label = '把手放回画面里';
@@ -693,14 +700,24 @@ function handleGestureFrame(gesture) {
     setGestureStatus(gesture);
     return;
   }
-  // While the viewer is open the tree stays still: one/two fingers zoom the
-  // displayed photo, and waving one finger leaves the viewer.
+  // While the viewer is open the tree stays still. One/two fingers zoom the
+  // displayed photo; once enlarged, the same horizontal / vertical movement
+  // gestures pan it. Waving one finger leaves only after returning to 100%,
+  // so panning back and forth cannot accidentally close the viewer.
   if (state.lightboxPhotoId) {
-    if (gesture.hasHand && gesture.waveTriggered) {
+    const zoomed = state.lightboxZoom > 1.0001;
+    if (gesture.hasHand && gesture.waveTriggered && !zoomed) {
       state.gestureCooldownUntil = performance.now() + VIEWER_EXIT_COOLDOWN_MS;
       closeLightbox();
     } else if (gesture.hasHand && (gesture.mode === 'zoom-in' || gesture.mode === 'zoom-out')) {
       zoomLightboxBy(gesture.zoom);
+    } else if (gesture.hasHand && zoomed && gesture.mode === 'rotate' && gesture.rotate !== 0) {
+      panLightboxByNormalized(
+        -gesture.rotate / DEFAULT_GESTURE_OPTIONS.rotateSensitivity,
+        0,
+      );
+    } else if (gesture.hasHand && zoomed && gesture.mode === 'pan' && gesture.pan !== 0) {
+      panLightboxByNormalized(0, gesture.pan);
     }
     resetGestureRotationBudget();
     setGestureStatus(gesture);
@@ -958,13 +975,31 @@ function finalizeCaption() {
 
 function applyLightboxZoom() {
   const scale = state.lightboxZoom;
-  const transform = scale > 1.0001 ? `scale(${scale})` : '';
+  const zoomed = scale > 1.0001;
+  if (zoomed && dom.lightboxViewport) {
+    const { width, height } = dom.lightboxViewport.getBoundingClientRect();
+    const maxX = Math.max(0, width * (scale - 1) / 2);
+    const maxY = Math.max(0, height * (scale - 1) / 2);
+    state.lightboxPanX = clamp(state.lightboxPanX, -maxX, maxX);
+    state.lightboxPanY = clamp(state.lightboxPanY, -maxY, maxY);
+  } else {
+    state.lightboxPanX = 0;
+    state.lightboxPanY = 0;
+  }
+  const transform = zoomed
+    ? `translate3d(${state.lightboxPanX.toFixed(2)}px, ${state.lightboxPanY.toFixed(2)}px, 0) scale(${scale})`
+    : '';
   if (dom.lightboxImg) dom.lightboxImg.style.transform = transform;
   if (dom.lightboxVideo) dom.lightboxVideo.style.transform = transform;
+  dom.lightboxViewport?.classList.toggle('is-zoomed', zoomed);
 }
 
 function resetLightboxZoom() {
   state.lightboxZoom = 1;
+  state.lightboxPanX = 0;
+  state.lightboxPanY = 0;
+  state.lightboxDrag = null;
+  dom.lightboxViewport?.classList.remove('is-panning');
   applyLightboxZoom();
 }
 
@@ -972,6 +1007,48 @@ function zoomLightboxBy(factor) {
   if (!state.lightboxPhotoId || !Number.isFinite(factor) || factor <= 0) return;
   state.lightboxZoom = clamp(state.lightboxZoom * factor, 1, LIGHTBOX_ZOOM_MAX);
   applyLightboxZoom();
+}
+
+function panLightboxByNormalized(dx, dy) {
+  if (!state.lightboxPhotoId || state.lightboxZoom <= 1.0001) return;
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+  const rect = dom.lightboxViewport?.getBoundingClientRect();
+  if (!rect) return;
+  state.lightboxPanX += dx * rect.width;
+  state.lightboxPanY += dy * rect.height;
+  applyLightboxZoom();
+}
+
+function startLightboxPan(event) {
+  if (!state.lightboxPhotoId || state.lightboxZoom <= 1.0001) return;
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
+  state.lightboxDrag = {
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    panX: state.lightboxPanX,
+    panY: state.lightboxPanY,
+  };
+  dom.lightboxViewport?.classList.add('is-panning');
+  try { dom.lightboxImg.setPointerCapture(event.pointerId); } catch (error) { /* synthetic pointers */ }
+  event.preventDefault();
+}
+
+function moveLightboxPan(event) {
+  const drag = state.lightboxDrag;
+  if (!drag || drag.pointerId !== event.pointerId) return;
+  state.lightboxPanX = drag.panX + event.clientX - drag.startX;
+  state.lightboxPanY = drag.panY + event.clientY - drag.startY;
+  applyLightboxZoom();
+  event.preventDefault();
+}
+
+function endLightboxPan(event) {
+  const drag = state.lightboxDrag;
+  if (!drag || drag.pointerId !== event.pointerId) return;
+  state.lightboxDrag = null;
+  dom.lightboxViewport?.classList.remove('is-panning');
+  try { dom.lightboxImg.releasePointerCapture(event.pointerId); } catch (error) { /* already released */ }
 }
 
 function updateLightboxMeta() {
@@ -1293,6 +1370,10 @@ function setupEventListeners() {
   dom.lightboxCaption.addEventListener('input', handleCaptionInput);
   dom.lightboxCaption.addEventListener('keydown', handleCaptionKeydown);
   dom.lightboxCaption.addEventListener('blur', finalizeCaption);
+  dom.lightboxImg.addEventListener('pointerdown', startLightboxPan);
+  dom.lightboxImg.addEventListener('pointermove', moveLightboxPan);
+  dom.lightboxImg.addEventListener('pointerup', endLightboxPan);
+  dom.lightboxImg.addEventListener('pointercancel', endLightboxPan);
   dom.lightboxVideo.addEventListener('error', () => {
     if (!dom.lightboxVideo.getAttribute('src') || dom.lightboxVideo.hidden) return;
     const photo = findPhoto(state.lightboxPhotoId);
@@ -1549,6 +1630,7 @@ async function init() {
       closeManageModal,
       deleteSelectedPhotos,
       zoomLightboxBy,
+      panLightboxByNormalized,
       handleGestureFrame,
       handlePhotoMove,
     };

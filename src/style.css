@@ -1588,6 +1588,16 @@ body.gesture-background .stage-hint {
   will-change: transform;
 }
 
+.lb-media-viewport.is-zoomed #lightbox-img {
+  cursor: grab;
+  touch-action: none;
+}
+
+.lb-media-viewport.is-panning #lightbox-img {
+  cursor: grabbing;
+  transition: none;
+}
+
 .lb-video {
   object-fit: contain;
   background: #000;
