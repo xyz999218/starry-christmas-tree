@@ -362,6 +362,19 @@
               </div>
               <button id="gift-export" class="btn btn-warm" type="button">保存礼物文件</button>
               <p id="gift-export-status" class="gift-status" role="status"></p>
+              <div class="gift-cloud">
+                <h4>或者，发一个网址</h4>
+                <p>把这棵树同步成一条在线礼物链接。对方复制网址、在浏览器里打开就能看到，也能用手势逛，还能继续加自己的照片和视频。在线链接由匿名云端保存，最长 30 天；链接里带着编辑钥匙，能打开的人都能一起添加，请只发给信任的人。</p>
+                <div class="gift-cloud-actions">
+                  <button id="gift-cloud-create" class="btn btn-light" type="button">生成在线礼物链接</button>
+                  <button id="gift-cloud-new" class="btn btn-ghost small is-hidden" type="button">另存一条新链接</button>
+                </div>
+                <div id="gift-cloud-result" class="gift-cloud-result is-hidden">
+                  <input id="gift-link" type="text" readonly aria-label="在线礼物链接" />
+                  <button id="gift-copy" class="btn btn-warm small" type="button">复制链接</button>
+                </div>
+                <p id="gift-cloud-status" class="gift-status" role="status"></p>
+              </div>
             </section>
             <section class="gift-receive">
               <h3>收下一份礼物</h3>

@@ -8,12 +8,12 @@
     "url": "https://github.com/xyz999218/starry-christmas-tree.git"
   },
   "type": "module",
-  "description": "星夜圣诞树 · 把照片和视频藏进星星；只识别右手，手左右转动树、上下移动画面，斜着可同时进行；一指放大、握拳缩小、双指挥动退出、OK 打开；支持拖动回忆星和批量管理，并可将整棵树（照片、视频原文件、位置和祝福）保存为可转交的 .xmasgift 礼物文件，对方收下后可继续添加再转送，无需服务器持续运行。",
+  "description": "星夜圣诞树 · 把照片和视频藏进星星；只识别右手，手左右转动树、上下移动画面，斜着可同时进行；一指放大、握拳缩小、双指挥动退出、OK 打开；支持拖动回忆星和批量管理，并可将整棵树保存为可转交的 .xmasgift 礼物文件或生成在线礼物链接，对方打开即可观看并继续添加，无需服务器持续运行。",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "node --test --test-isolation=none tests/gesture-mapping.test.js tests/photo-model.test.js tests/media-files.test.js tests/meteor-styles.test.js tests/handedness.test.js tests/gift-package.test.js"
+    "test": "node --test --test-isolation=none tests/gesture-mapping.test.js tests/photo-model.test.js tests/media-files.test.js tests/meteor-styles.test.js tests/handedness.test.js tests/gift-package.test.js tests/cloud-tree.test.js"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "0.10.21",
