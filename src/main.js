@@ -133,8 +133,13 @@ let animationStarted = false;
 const LIGHTBOX_ZOOM_MAX = 4;
 /** After a one-finger wave exits the viewer, ignore the trailing wave. */
 const VIEWER_EXIT_COOLDOWN_MS = 450;
-/** Slightly under one scene so a deliberate short swipe still turns one step. */
-const GESTURE_ROTATION_STEP_FACTOR = 0.85;
+/**
+ * Finger travel needed for one rotation stop. This must not depend on the
+ * number of scenes/photos: with only four empty scenes the old scene-sized
+ * threshold doubled and ordinary left/right swipes produced no movement.
+ * Keep the sensitivity the gesture had with eight scenes.
+ */
+const GESTURE_ROTATION_STEP = (TAU / 8) * 0.85;
 
 // ---------------------------------------------------------------------------
 // Small UI helpers
@@ -716,9 +721,9 @@ function handleGestureFrame(gesture) {
       resetGestureRotationBudget();
       openMarkedPhotoFromGesture();
     } else if (gesture.mode === 'rotate' && gesture.rotate !== 0) {
-      // Turn one scene per notch of finger travel. Lifting / returning the hand
-      // ends the stroke; a larger sweep crosses more notches and moves further.
-      const step = (TAU / Math.max(1, state.stationCount)) * GESTURE_ROTATION_STEP_FACTOR;
+      // Turn one stop per notch of finger travel. Lifting / returning the hand
+      // ends the stroke; a larger sweep crosses more stops and moves further.
+      const step = GESTURE_ROTATION_STEP;
       const sign = Math.sign(gesture.rotate);
       if (state.gestureRotationSign !== 0 && state.gestureRotationSign !== sign) {
         state.gestureRotationAccum = 0;
