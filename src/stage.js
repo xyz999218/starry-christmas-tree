@@ -10,6 +10,7 @@ import { createEnvironment } from './sky.js';
 import { createGroundGlowTexture } from './textures.js';
 import { PHOTO_STAR } from './image-utils.js';
 import { treeRadiusAt } from './tree-shape.js';
+import { nearestPhotoRotation, nextPhotoRotation } from './photo-model.js';
 import { TAU, clamp, damp, dampAngle, mod } from './utils.js';
 
 export const MIN_TREE_SCALE = 0.72;
@@ -269,6 +270,74 @@ export class Stage {
 
   stepStation(direction) {
     this.goToStation(this.getStationIndex() + direction);
+  }
+
+  /** Local angles of the photo stars currently visible around the tree. */
+  getPhotoAngles() {
+    const angles = [];
+    for (const card of this.ornaments.cards.values()) {
+      if (card.hold || card.targetReveal <= 0.5) continue;
+      const angle = card.target?.angle;
+      if (Number.isFinite(angle)) angles.push(angle);
+    }
+    return angles;
+  }
+
+  /** The visible card exactly centred at a given rotation, if any. */
+  _photoAtRotation(rotation) {
+    let found = null;
+    let bestDistance = 1e-5;
+    for (const card of this.ornaments.cards.values()) {
+      if (card.hold || card.targetReveal <= 0.5) continue;
+      const angle = card.target?.angle;
+      if (!Number.isFinite(angle)) continue;
+      let delta = (((-angle - rotation) % TAU) + TAU) % TAU;
+      if (delta > Math.PI) delta -= TAU;
+      if (Math.abs(delta) < bestDistance) {
+        bestDistance = Math.abs(delta);
+        found = card;
+      }
+    }
+    return found;
+  }
+
+  /** Make the scene that owns this photo the active one (not just its sector). */
+  _activatePhotoAtRotation(rotation) {
+    const card = this._photoAtRotation(rotation);
+    if (!card) {
+      this._syncStation(true);
+      return;
+    }
+    this.stationIndex = card.station;
+    this.ornaments.setActiveStation(card.station);
+    this.onStationChange(card.station, this.stationCount);
+  }
+
+  /**
+   * Turn one photo star at a time. The target is the nearest actual photo in
+   * the requested direction, not a pre-defined scene centre.
+   */
+  stepPhoto(direction) {
+    const angles = this.getPhotoAngles();
+    if (angles.length === 0) return false;
+    const next = nextPhotoRotation(this.targetRotation, angles, direction);
+    if (!Number.isFinite(next) || Math.abs(next - this.targetRotation) < 1e-7) return false;
+    this.targetRotation = next;
+    this.rotationDirty = false;
+    this.lastRotationInput = performance.now();
+    this._activatePhotoAtRotation(next);
+    return true;
+  }
+
+  snapToNearestPhoto() {
+    const angles = this.getPhotoAngles();
+    if (angles.length === 0) {
+      this.goToStation(this.getStationIndex());
+      return;
+    }
+    this.targetRotation = nearestPhotoRotation(this.targetRotation, angles);
+    this.rotationDirty = false;
+    this._activatePhotoAtRotation(this.targetRotation);
   }
 
   rotateBy(delta, { snap = true } = {}) {
@@ -681,13 +750,13 @@ export class Stage {
     );
     this._applyZoomCamera();
 
-    // After a gesture ends, let the nearest seasonal scene settle into view.
+    // After a mouse drag ends, settle on the nearest visible photo star.
     if (
       this.rotationDirty
       && this.pointers.size === 0
       && nowMs - this.lastRotationInput > SNAP_DELAY_MS
     ) {
-      this.goToStation(this.getStationIndex());
+      this.snapToNearestPhoto();
     }
 
     this.tree.update(dt, time, this.camera);

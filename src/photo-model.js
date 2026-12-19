@@ -125,3 +125,54 @@ export function findPopulatedStation(photos, stationCount, preferred) {
 export function nextStationIndex(current, direction, stationCount) {
   return (((current + direction) % stationCount) + stationCount) % stationCount;
 }
+
+/**
+ * Find where the tree should rotate to land on the nearest photo star in the
+ * requested direction. Photo angles are local angles around the tree; a photo
+ * with local angle `a` is centred when targetRotation is `-a`.
+ *
+ * `direction` matches stepStation(): +1 moves toward decreasing target
+ * rotation (the next photo clockwise), -1 toward increasing rotation. The
+ * current photo is skipped so a step always reaches another photo when one
+ * exists.
+ */
+export function nextPhotoRotation(currentRotation, photoAngles, direction) {
+  if (!Number.isFinite(currentRotation) || !Array.isArray(photoAngles)
+    || photoAngles.length === 0 || !direction) return currentRotation;
+
+  const EPSILON = 1e-5;
+  let bestDelta = null;
+  for (const angle of photoAngles) {
+    if (!Number.isFinite(angle)) continue;
+    const center = -angle;
+    const clockwise = (((center - currentRotation) % TAU) + TAU) % TAU;
+    if (clockwise <= EPSILON) continue;
+    // Negative dir means targetRotation grows (counter-clockwise): take the
+    // smallest positive angular delta. Positive dir means targetRotation
+    // shrinks: take the equivalent negative delta closest to zero.
+    const delta = direction > 0 ? clockwise - TAU : clockwise;
+    if (bestDelta === null
+      || (direction > 0 ? delta > bestDelta : delta < bestDelta)) {
+      bestDelta = delta;
+    }
+  }
+  return bestDelta === null ? currentRotation : currentRotation + bestDelta;
+}
+
+/** Nearest photo centre to the current rotation (used when a drag settles). */
+export function nearestPhotoRotation(currentRotation, photoAngles) {
+  if (!Number.isFinite(currentRotation) || !Array.isArray(photoAngles)) return currentRotation;
+  let best = currentRotation;
+  let bestDistance = Infinity;
+  for (const angle of photoAngles) {
+    if (!Number.isFinite(angle)) continue;
+    const center = -angle;
+    let delta = (((center - currentRotation) % TAU) + TAU) % TAU;
+    if (delta > Math.PI) delta -= TAU;
+    if (Math.abs(delta) < bestDistance) {
+      bestDistance = Math.abs(delta);
+      best = currentRotation + delta;
+    }
+  }
+  return best;
+}

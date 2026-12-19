@@ -11,8 +11,6 @@ export const DEFAULT_GESTURE_OPTIONS = Object.freeze({
   pointerJumpThreshold: 0.24,
   /** Half-width of the home dead zone where horizontal travel is ignored. */
   homeBand: 0.012,
-  /** A diagonal move must beat the current axis by this ratio before it switches. */
-  axisSwitchRatio: 1.45,
   /** Finger travel back against a turn before it is recognized as a hand reset. */
   resetTravel: 0.02,
   /** Seconds of stillness after a reset before a new finger action may start. */
@@ -156,7 +154,9 @@ export function measureHandTilt(landmarks) {
  * Horizontal rotation is measured from the finger's home position. Moving away
  * turns the tree; moving back is treated as a hand reset and never turns it
  * back, even if the finger crosses home. After the hand rests for `resetRearm`,
- * the next stroke starts fresh. Holding the hand sideways pauses all control.
+ * the next stroke starts fresh. Each gesture locks to one axis: sideways
+ * movement ignores vertical drift, and finger bending ignores sideways drift,
+ * until the hand rests. Holding the hand sideways pauses all control.
  */
 export class HandGestureMapper {
   constructor(options = {}) {
@@ -329,23 +329,11 @@ export class HandGestureMapper {
       // shape. This lets bending the four fingers down pan the picture down.
       this.stillSeconds = 0;
 
-      const absDx = Math.abs(dx);
-      const absDy = Math.abs(dy);
-      let nextAxis = this.pointerAxis;
-      if (horizontal && !vertical) {
-        nextAxis = 'x';
-      } else if (vertical && !horizontal) {
-        nextAxis = 'y';
-      } else if (this.pointerAxis === 'x') {
-        nextAxis = absDy > absDx * this.options.axisSwitchRatio ? 'y' : 'x';
-      } else if (this.pointerAxis === 'y') {
-        nextAxis = absDx > absDy * this.options.axisSwitchRatio ? 'x' : 'y';
-      } else {
-        nextAxis = absDx >= absDy ? 'x' : 'y';
-      }
-      if (nextAxis !== this.pointerAxis) {
-        this.pointerAxis = nextAxis;
-        if (nextAxis === 'y') this._clearRotationSegment();
+      // Lock one axis per gesture. Horizontal movement must not leak into a
+      // vertical pan and vice versa; a short pause releases the lock.
+      if (this.pointerAxis === null) {
+        this.pointerAxis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+        if (this.pointerAxis === 'y') this._clearRotationSegment();
       }
 
       if (this.pointerAxis === 'x') {

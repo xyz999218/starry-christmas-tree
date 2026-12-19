@@ -10,11 +10,14 @@ import {
   createInitialModel,
   findPopulatedStation,
   isValidPlacement,
+  nearestPhotoRotation,
+  nextPhotoRotation,
   nextStationIndex,
   placeLoadedPhoto,
   stationIndexForAngle,
   trimTrailingEmptyStations,
 } from '../src/photo-model.js';
+import { TAU } from '../src/utils.js';
 
 const samples = Array.from({ length: 8 }, (_, index) => ({ id: `sample-${index + 1}` }));
 
@@ -178,4 +181,31 @@ test('scene stepping wraps around in both directions', () => {
   assert.equal(nextStationIndex(3, 1, 4), 0);
   assert.equal(nextStationIndex(1, 1, 5), 2);
   assert.equal(nextStationIndex(0, -1, 8), 7);
+});
+
+test('photo stepping lands on the nearest photo angle, not a scene centre', () => {
+  const angles = [0.2, 0.55, 0.95];
+  // +1 decreases targetRotation: from 0 the nearest photo is the one at 0.2.
+  assert.ok(Math.abs(nextPhotoRotation(0, angles, 1) + 0.2) < 1e-9);
+  // -1 increases targetRotation and wraps to the photo on the other side.
+  assert.ok(Math.abs(nextPhotoRotation(0, angles, -1) - (TAU - 0.95)) < 1e-9);
+  // At a photo centre, a step skips the current photo and reaches the next.
+  assert.ok(Math.abs(nextPhotoRotation(-0.2, angles, 1) + 0.55) < 1e-9);
+  assert.ok(Math.abs(nextPhotoRotation(-0.55, angles, 1) + 0.95) < 1e-9);
+  // A scene centre between photos just picks the closest photo in that direction.
+  assert.ok(Math.abs(nextPhotoRotation(-0.35, angles, 1) + 0.55) < 1e-9);
+});
+
+test('photo stepping handles a single photo and empty photos', () => {
+  assert.equal(nextPhotoRotation(-0.2, [0.2], 1), -0.2);
+  assert.equal(nextPhotoRotation(1.25, [], 1), 1.25);
+  assert.equal(nextPhotoRotation(1.25, [0.2, 0.55], 0), 1.25);
+});
+
+test('nearest photo settlement picks the photo with the smallest angular distance', () => {
+  const angles = [0.2, 0.55, 0.95];
+  assert.ok(Math.abs(nearestPhotoRotation(-0.43, angles) + 0.55) < 1e-9);
+  assert.equal(nearestPhotoRotation(-0.43, []), -0.43);
+  // Crossing the wrap boundary still picks the closest photo.
+  assert.ok(Math.abs(nearestPhotoRotation(TAU - 0.03, angles) + 0.2 - TAU) < 1e-9);
 });

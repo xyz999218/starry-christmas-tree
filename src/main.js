@@ -731,7 +731,7 @@ function handleGestureFrame(gesture) {
         const direction = Math.sign(steps);
         // Positive finger rotation used to increase targetRotation, which shifts
         // the active station index down by one.
-        for (let i = 0; i < Math.abs(steps); i += 1) stage.stepStation(-direction);
+        for (let i = 0; i < Math.abs(steps); i += 1) stage.stepPhoto(-direction);
       }
     } else if (gesture.mode === 'pan' && gesture.pan !== 0) {
       resetGestureRotationBudget();
@@ -1202,11 +1202,11 @@ function setupEventListeners() {
   });
 
   dom.prevStation.addEventListener('click', () => {
-    stage.stepStation(-1);
+    stage.stepPhoto(-1);
     dismissHint();
   });
   dom.nextStation.addEventListener('click', () => {
-    stage.stepStation(1);
+    stage.stepPhoto(1);
     dismissHint();
   });
 
@@ -1354,11 +1354,11 @@ function handleGlobalKeydown(event) {
 
   if (event.key === 'ArrowLeft') {
     event.preventDefault();
-    stage.stepStation(-1);
+    stage.stepPhoto(-1);
     dismissHint();
   } else if (event.key === 'ArrowRight') {
     event.preventDefault();
-    stage.stepStation(1);
+    stage.stepPhoto(1);
     dismissHint();
   } else if (event.key === '+' || event.key === '=') {
     if (event.repeat) return;
