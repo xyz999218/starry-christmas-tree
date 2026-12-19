@@ -10,7 +10,11 @@ import { createEnvironment } from './sky.js';
 import { createGroundGlowTexture } from './textures.js';
 import { PHOTO_STAR } from './image-utils.js';
 import { treeRadiusAt } from './tree-shape.js';
-import { nearestPhotoRotation, nextPhotoRotation } from './photo-model.js';
+import {
+  buildRotationStops,
+  nearestPhotoRotation,
+  nextPhotoRotation,
+} from './photo-model.js';
 import { TAU, clamp, damp, dampAngle, mod } from './utils.js';
 
 export const MIN_TREE_SCALE = 0.72;
@@ -283,6 +287,19 @@ export class Stage {
     return angles;
   }
 
+  /**
+   * Stops for a left/right turn: each visible photo, plus the centre of every
+   * scene that has no photo. Empty centres keep the tree turning through blank
+   * areas and let it move even before the first photo is uploaded.
+   */
+  getRotationStops() {
+    const occupied = new Set();
+    for (const card of this.ornaments.cards.values()) {
+      if (Number.isInteger(card.station)) occupied.add(card.station);
+    }
+    return buildRotationStops(this.getPhotoAngles(), occupied, this.stationCount);
+  }
+
   /** The visible card exactly centred at a given rotation, if any. */
   _photoAtRotation(rotation) {
     let found = null;
@@ -314,13 +331,13 @@ export class Stage {
   }
 
   /**
-   * Turn one photo star at a time. The target is the nearest actual photo in
-   * the requested direction, not a pre-defined scene centre.
+   * Turn one stop at a time: the nearest photo in the requested direction, or
+   * an empty scene centre when that scene has no photo yet.
    */
   stepPhoto(direction) {
-    const angles = this.getPhotoAngles();
-    if (angles.length === 0) return false;
-    const next = nextPhotoRotation(this.targetRotation, angles, direction);
+    const stops = this.getRotationStops();
+    if (stops.length === 0) return false;
+    const next = nextPhotoRotation(this.targetRotation, stops, direction);
     if (!Number.isFinite(next) || Math.abs(next - this.targetRotation) < 1e-7) return false;
     this.targetRotation = next;
     this.rotationDirty = false;
@@ -329,13 +346,13 @@ export class Stage {
     return true;
   }
 
-  snapToNearestPhoto() {
-    const angles = this.getPhotoAngles();
-    if (angles.length === 0) {
+  snapToNearestStop() {
+    const stops = this.getRotationStops();
+    if (stops.length === 0) {
       this.goToStation(this.getStationIndex());
       return;
     }
-    this.targetRotation = nearestPhotoRotation(this.targetRotation, angles);
+    this.targetRotation = nearestPhotoRotation(this.targetRotation, stops);
     this.rotationDirty = false;
     this._activatePhotoAtRotation(this.targetRotation);
   }
@@ -750,13 +767,13 @@ export class Stage {
     );
     this._applyZoomCamera();
 
-    // After a mouse drag ends, settle on the nearest visible photo star.
+    // After a mouse drag ends, settle on the nearest photo or empty-scene stop.
     if (
       this.rotationDirty
       && this.pointers.size === 0
       && nowMs - this.lastRotationInput > SNAP_DELAY_MS
     ) {
-      this.snapToNearestPhoto();
+      this.snapToNearestStop();
     }
 
     this.tree.update(dt, time, this.camera);

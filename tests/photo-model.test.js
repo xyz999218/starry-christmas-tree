@@ -6,6 +6,7 @@ import {
   MAX_STATIONS,
   MIN_STATIONS,
   allocateStation,
+  buildRotationStops,
   countByStation,
   createInitialModel,
   findPopulatedStation,
@@ -208,4 +209,23 @@ test('nearest photo settlement picks the photo with the smallest angular distanc
   assert.equal(nearestPhotoRotation(-0.43, []), -0.43);
   // Crossing the wrap boundary still picks the closest photo.
   assert.ok(Math.abs(nearestPhotoRotation(TAU - 0.03, angles) + 0.2 - TAU) < 1e-9);
+});
+
+test('empty scenes contribute blank rotation stops so an empty tree can still turn', () => {
+  assert.deepEqual(buildRotationStops([], new Set(), 4), [0, TAU / 4, TAU / 2, (TAU * 3) / 4]);
+  // A single photo in scene 0 keeps the three empty scenes as turn stops.
+  const onePhoto = buildRotationStops([0.34], new Set([0]), 4);
+  assert.equal(onePhoto.length, 4);
+  assert.ok(onePhoto.includes(0.34));
+  assert.ok(onePhoto.includes(TAU / 4));
+  // Fully populated scenes use only the real photo angles.
+  assert.deepEqual(buildRotationStops([0.1, 0.2], new Set([0, 1, 2, 3]), 4), [0.1, 0.2]);
+});
+
+test('a single photo can be left behind toward an empty-scene stop', () => {
+  const stops = buildRotationStops([0], new Set([0]), 4);
+  const next = nextPhotoRotation(0, stops, 1);
+  assert.ok(Math.abs(next + TAU / 4) < 1e-9);
+  assert.ok(Math.abs(nextPhotoRotation(next, stops, 1) + TAU / 2) < 1e-9);
+  assert.ok(Math.abs(nextPhotoRotation(-(TAU * 3) / 4, stops, 1) + TAU) < 1e-9);
 });

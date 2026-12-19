@@ -176,3 +176,27 @@ export function nearestPhotoRotation(currentRotation, photoAngles) {
   }
   return best;
 }
+
+/**
+ * Rotation stops for one step. Occupied scenes contribute their actual photo
+ * angles, so multiple photos there are visited one by one. A scene with no
+ * photos still contributes its empty centre, which lets the tree keep turning
+ * through blank areas and never get stuck when there are zero or few photos.
+ */
+export function buildRotationStops(photoAngles, occupiedStations, stationCount) {
+  const stops = [];
+  if (Array.isArray(photoAngles)) {
+    for (const angle of photoAngles) {
+      if (Number.isFinite(angle)) stops.push(angle);
+    }
+  }
+  const occupied = occupiedStations instanceof Set
+    ? occupiedStations
+    : new Set(occupiedStations || []);
+  if (Number.isInteger(stationCount) && stationCount > 0) {
+    for (let station = 0; station < stationCount; station += 1) {
+      if (!occupied.has(station)) stops.push((station / stationCount) * TAU);
+    }
+  }
+  return stops;
+}
