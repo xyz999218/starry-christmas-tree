@@ -56,6 +56,9 @@ export class Stage {
     this.height = 1;
     this.pixelRatio = 1;
     this.time = 0;
+    this.reducedMotion = typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false;
 
     this.pointers = new Map();
     this.drag = null;
@@ -588,6 +591,27 @@ export class Stage {
   }
 
   /**
+   * A tiny, slow orbit and breathing motion of the viewer. It is applied after
+   * the user-controlled dolly and never changes baseCameraPosition, so gesture
+   * and pointer controls still work against the same stable target. Combined
+   * with the drifting celestial sphere this gives parallax and a feeling of
+   * standing in the scene instead of looking at a still backdrop.
+   */
+  _applyAmbientCamera(time) {
+    if (this.reducedMotion) return;
+    const target = this.cameraTarget;
+    const orbit = Math.sin(time * 0.042) * 0.026;
+    const dx = this.camera.position.x - target.x;
+    const dz = this.camera.position.z - target.z;
+    const cos = Math.cos(orbit);
+    const sin = Math.sin(orbit);
+    this.camera.position.x = target.x + dx * cos - dz * sin;
+    this.camera.position.z = target.z + dx * sin + dz * cos;
+    this.camera.position.y += Math.sin(time * 0.034 + 0.8) * 0.06;
+    this.camera.lookAt(target);
+  }
+
+  /**
    * The vertical heart of the current scenes' photo stars. Zooming eases the
    * camera target toward this height so the stars on the active side stay in
    * frame while they grow.
@@ -803,6 +827,7 @@ export class Stage {
     // make a zoomed photo drift up or down.
     this.cameraTarget.set(0, this.baseCameraTargetY + this.currentPanY, 0);
     this._applyZoomCamera();
+    this._applyAmbientCamera(time);
 
     this.tree.update(dt, time, this.camera);
     this.ornaments.update(dt, time);

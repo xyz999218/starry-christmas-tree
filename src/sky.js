@@ -12,8 +12,11 @@ import {
 const SKY_VERTEX = /* glsl */ `
   varying vec3 vDir;
   void main() {
-    vDir = normalize(position);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    // World-space direction so the whole sky dome (including the Milky Way
+    // band painted in the fragment shader) drifts with the slow celestial turn.
+    vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+    vDir = normalize(worldPosition.xyz);
+    gl_Position = projectionMatrix * viewMatrix * worldPosition;
   }
 `;
 
@@ -67,7 +70,7 @@ const SKY_FRAGMENT = /* glsl */ `
     // Slow, thin high clouds.
     float angle = atan(d.z, d.x);
     vec2 uv = vec2(angle / 6.2831853, d.y);
-    float cloud = fbm(vec2(uv.x * 4.4 + uTime * 0.0015, uv.y * 6.0 + uv.x * 2.2));
+    float cloud = fbm(vec2(uv.x * 4.4 + uTime * 0.004, uv.y * 6.0 + uv.x * 2.2 + uTime * 0.0013));
     float wisps = smoothstep(0.5, 0.88, cloud);
     col += mix(vec3(0.05, 0.075, 0.14), vec3(0.10, 0.105, 0.18), smoothstep(0.1, 0.6, h))
       * wisps * smoothstep(0.12, 0.7, h) * 0.5;
@@ -445,6 +448,11 @@ export function createEnvironment(scene) {
   scene.add(root);
 
   const random = mulberry32(0x5eedc0de);
+  // A slow, coherent turn of the celestial sphere: stars, Milky Way, nebula
+  // and Moon all drift together around the tree while the foreground stays put.
+  const celestial = new THREE.Group();
+  celestial.name = 'celestial-drift';
+  root.add(celestial);
 
   // ---- Sky dome ------------------------------------------------------------
   const skyGeometry = new THREE.SphereGeometry(120, 48, 32);
@@ -465,7 +473,7 @@ export function createEnvironment(scene) {
   const sky = new THREE.Mesh(skyGeometry, skyMaterial);
   sky.renderOrder = -1000;
   sky.frustumCulled = false;
-  root.add(sky);
+  celestial.add(sky);
 
   // ---- Star fields ---------------------------------------------------------
   const starMaterial = new THREE.ShaderMaterial({
@@ -499,7 +507,7 @@ export function createEnvironment(scene) {
   const stars = new THREE.Points(starsGeometry, starMaterial);
   stars.renderOrder = -900;
   stars.frustumCulled = false;
-  root.add(stars);
+  celestial.add(stars);
 
   const milkyGeometry = makeStarGeometry(2200, random, {
     radiusMin: 66,
@@ -509,7 +517,7 @@ export function createEnvironment(scene) {
   const milkyWay = new THREE.Points(milkyGeometry, starMaterial);
   milkyWay.renderOrder = -895;
   milkyWay.frustumCulled = false;
-  root.add(milkyWay);
+  celestial.add(milkyWay);
 
   const brightGeometry = makeStarGeometry(64, random, {
     radiusMin: 60,
@@ -519,7 +527,7 @@ export function createEnvironment(scene) {
   const brightStars = new THREE.Points(brightGeometry, brightStarMaterial);
   brightStars.renderOrder = -890;
   brightStars.frustumCulled = false;
-  root.add(brightStars);
+  celestial.add(brightStars);
 
   // ---- Stars in the same space as the tree --------------------------------
   const nearStars = new THREE.Points(makeLocalStarGeometry(780, random, 'near'), starMaterial);
@@ -559,7 +567,7 @@ export function createEnvironment(scene) {
   nebula.position.set(0.5, 6.3, -19);
   nebula.scale.set(30, 21, 1);
   nebula.renderOrder = -985;
-  root.add(nebula);
+  celestial.add(nebula);
 
   // ---- Aurora curtains -----------------------------------------------------
   const auroraA = createAurora(1.7, 0.13, 0);
@@ -588,7 +596,7 @@ export function createEnvironment(scene) {
   moonHalo.position.set(10.1, 14.0, -54.6);
   moonHalo.scale.setScalar(18.5);
   moonHalo.renderOrder = -950;
-  root.add(moonHalo);
+  celestial.add(moonHalo);
 
   // The real LROC colour map is reprojected into a shaded disc at build time
   // (NASA SVS CGI Moon Kit, public domain). A lightweight procedural disc is
@@ -610,7 +618,7 @@ export function createEnvironment(scene) {
   moon.scale.setScalar(7.8);
   // Draw after the additive aurora and stars so the maria keep their contrast.
   moon.renderOrder = -640;
-  root.add(moon);
+  celestial.add(moon);
   new THREE.TextureLoader().load('./textures/moon-disc.png', (texture) => {
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = 4;
@@ -740,6 +748,9 @@ export function createEnvironment(scene) {
   root.add(motes);
 
   let time = 0;
+  const reducedMotion = typeof window !== 'undefined' && window.matchMedia
+    ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    : false;
 
   function update(dt, seconds) {
     time = seconds;
@@ -753,8 +764,16 @@ export function createEnvironment(scene) {
 
     auroraA.position.x = -5 + Math.sin(seconds * 0.035) * 2.2;
     auroraB.position.x = 11 + Math.sin(seconds * 0.027 + 1.8) * 2.4;
+    auroraA.material.uniforms.uOpacity.value = 0.125 + Math.sin(seconds * 0.11 + 0.4) * 0.018;
+    auroraB.material.uniforms.uOpacity.value = 0.07 + Math.sin(seconds * 0.09 + 1.7) * 0.012;
+    celestial.rotation.y = seconds * (reducedMotion ? 0.0003 : 0.0022);
+    nearStars.rotation.y = -seconds * (reducedMotion ? 0.00015 : 0.001);
+    nearStars.position.x = Math.sin(seconds * 0.033) * 0.55;
+    nebula.position.x = 0.5 + Math.sin(seconds * 0.024) * 1.5;
+    nebulaMaterial.rotation = Math.sin(seconds * 0.02) * 0.1;
     swirlGroup.rotation.y = seconds * 0.022;
-    nebulaMaterial.opacity = 0.35 + Math.sin(seconds * 0.21) * 0.035;
+    nebulaMaterial.opacity = 0.34 + Math.sin(seconds * 0.21) * 0.04;
+    moonHaloMaterial.opacity = 0.24 + Math.sin(seconds * 0.12 + 0.4) * 0.03;
     mistFar.position.x = Math.sin(seconds * 0.021) * 1.8;
     mistNear.position.x = Math.sin(seconds * 0.028 + 1.4) * 1.3;
     mistMaterialFar.opacity = 0.19 + Math.sin(seconds * 0.13) * 0.018;

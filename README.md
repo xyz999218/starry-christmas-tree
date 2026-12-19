@@ -193,9 +193,9 @@ pnpm test         # 手势映射、回忆分配与媒体文件识别单元测试
 
 ## 背景音乐
 
-- 页面配乐换成了 **《Deck The Halls》— Mystery Mammal**，时长约 1 分 29 秒，循环播放。这是传统圣诞颂歌的钢琴 + 铃铛改编；[Sonvela 的试听笔记](https://sonvela.site/library/deck-the-halls-mystery-mammal) 描述它是“cheerful holiday piece … with piano and bells”，动态范围约 2.7 LU，能量大约在 55%–72% 之间平缓起伏，母带较安静（试听约 −17.9 LUFS），适合作为不抢注意力的背景音乐。
-- 曲目来自 SoundSafari 的 [Public-Domain-Music 数据集](https://huggingface.co/datasets/SoundSafari/Public-Domain-Music)（同一收藏也有 [SoundSafari/CC0-1.0-Music](https://github.com/SoundSafari/CC0-1.0-Music) 仓库），采用 **CC0 1.0 Universal（公有领域）** 许可，可自由使用与再分发。音频文件随站点保存在 `public/audio/deck-the-halls.mp3`，不依赖外部音乐 CDN；原曲未修改。
-- 浏览器不允许页面一打开就自动出声，所以音乐会在第一次点击页面、按键盘或进入场景时开始；音量从 0 平滑淡入到 28%，循环结束会继续播放。若首次自动播放被浏览器拦住，下一次点击或按键会再尝试。
+- 页面配乐现在是 **《We Wish You a Merry Christmas》— United States Marine Band**，时长约 52 秒，循环播放。就是大家熟悉的“祝你圣诞快乐”旋律；[Free Music Archive 的专辑信息](https://freemusicarchive.org/music/United_States_Marine_Band/Holiday_Music_Selections) 将其列为 Public Domain Mark 1.0，开源收藏仓库也把它归为 CC0。
+- 曲目来自 [SoundSafari/CC0-1.0-Music](https://github.com/SoundSafari/CC0-1.0-Music) 的 `chosic.com` 目录（[原始文件](<https://github.com/SoundSafari/CC0-1.0-Music/blob/main/chosic.com/United_States_Marine_Band_-_We_Wish_You_a_Merry_Christmas(chosic.com).mp3>)）。音频文件随站点保存在 `public/audio/we-wish-you-a-merry-christmas.mp3`，不依赖外部音乐 CDN；原曲未修改。
+- 浏览器不允许页面一打开就自动出声，所以音乐会在第一次点击页面、按键盘或进入场景时开始；音量从 0 平滑淡入到 22%，循环结束会继续播放。若首次自动播放被浏览器拦住，下一次点击或按键会再尝试。
 - 右上角的音符按钮可以开启 / 关闭背景音乐；关闭时淡出并暂停，再开启时从原位置继续淡入。偏好保存在当前浏览器，下次打开仍沿用；按钮会同步显示音符 / 斜杠状态和 `aria-pressed`。
 - 背景音乐和查看器里的视频声音是两条独立音轨；如果同时看带声音的视频，可以点音符按钮关掉背景音乐。
 
@@ -204,6 +204,7 @@ pnpm test         # 手势映射、回忆分配与媒体文件识别单元测试
 - **星光圣诞树**：树形仍由 7 层起伏的“星环”、锥面星尘和体积内漂浮的星点组成。装饰层是克制的珠宝感小件：58 颗深色玻璃珠（香槟金、珍珠与红绿蓝宝石色配比）、18 颗香槟金/珍珠色水滴、22 颗金色小星、22 颗冰蓝晶体小星，以及沿两条弧线排开的 140 颗极小金色串珠；全部随树一起转动，没有夸张的大球或粗丝带。
 - **彩灯**：四条细灯串螺旋向上（金、暖白、珊瑚、玫瑰、冰蓝、薰衣草、薄荷、琥珀），每颗灯只是一粒会呼吸的小灯珠；细金线在灯珠之间穿过。树体约 8,900 颗细小星尘 + 472 颗小灯珠。
 - **星空**：深蓝渐变天穹、薄云、银河星带与暗尘带、极光、流星、近景飘浮星屑、带六角枝晶的落雪和雪面的细碎星芒。
+- **缓慢流动的环境**：`sky.js` 把天穹、银河、亮星、星云和月亮放进 `celestial-drift` 星穹组，以约 0.0022 弧度/秒缓慢整体转动（约 0.126°/秒）；近景星屑反向轻转，极光亮度、星云形状与月晕也以不同周期缓慢起伏，云层在天空着色器里持续平移。`stage.js` 的镜头在用户缩放/平移之上叠加极小范围的慢速环绕（±1.5°，约 150 秒一个来回）和轻微上下呼吸，产生树与远景之间的视差；它不改动 `baseCameraPosition` 与 `cameraTarget`，所以手势、拖动、缩放、OK 选中的计算仍基于同一个稳定目标。系统开启“减少动态效果”时会大幅减弱这些环境运动。
 - **月亮**：使用 NASA Scientific Visualization Studio [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720) 的 LROC 真实月面彩色底图（公有领域），按球面投影转成月面圆盘并加上受光方向的明暗、边缘变暗与冷色月晕；PNG 加载前有轻量程序化月面兜底。转换底图与本项目生成的圆盘图存放在 `public/textures/`。
 - **地面与礼物**：无缝平铺的细纹雪地加一层很轻的切线空间法线起伏、月照雪堆、冷暖灯光池；五只礼物盒改成圆角包扎纸盒（带纸张颗粒凹凸、缎面反光丝带、四片立体蝴蝶结与燕尾飘带），顶部覆一层薄雪，减少方块玩具感。
 - **树顶**：立体五角星、金色光晕和旋转光芒始终朝向镜头。
@@ -245,7 +246,7 @@ pnpm test         # 手势映射、回忆分配与媒体文件识别单元测试
 │  └─ utils.js                数学与动画工具
 ├─ public/
 │  ├─ models/                 hand_landmarker.task
-│  ├─ audio/                  deck-the-halls.mp3（CC0 背景音乐；snowfall.mp3 留给缓存旧页面）
+│  ├─ audio/                  we-wish-you-a-merry-christmas.mp3（当前背景音乐；旧曲留给缓存旧页面）
 │  └─ mediapipe/wasm/         MediaPipe WASM（SIMD 与兼容版）
 ├─ tests/                     node:test 单元测试（手势、回忆分配、媒体文件识别）
 ├─ server.mjs                 零依赖静态服务器
@@ -298,7 +299,7 @@ pnpm test         # 手势映射、回忆分配与媒体文件识别单元测试
 
 ### 背景音乐
 
-- **《Deck The Halls》— Mystery Mammal**，来自 [SoundSafari/Public-Domain-Music](https://huggingface.co/datasets/SoundSafari/Public-Domain-Music) 数据集（[原始文件](https://huggingface.co/datasets/SoundSafari/Public-Domain-Music/blob/main/Mystery%20Mammal%20-%20Deck%20The%20Halls.mp3)）；[Sonvela 曲目页](https://sonvela.site/library/deck-the-halls-mystery-mammal) 列明艺术家、全长 1:29、CC0 1.0 与试听响度。音频以原样保存为 `public/audio/deck-the-halls.mp3`，未修改。上一版《Snowfall》文件保留用于缓存旧页面，不再作为当前配乐。
+- **《We Wish You a Merry Christmas》— United States Marine Band**，来自 [SoundSafari/CC0-1.0-Music](https://github.com/SoundSafari/CC0-1.0-Music) 的 [chosic.com 原始文件](<https://github.com/SoundSafari/CC0-1.0-Music/blob/main/chosic.com/United_States_Marine_Band_-_We_Wish_You_a_Merry_Christmas(chosic.com).mp3>)（仓库许可证 CC0-1.0）；[Free Music Archive 专辑页](https://freemusicarchive.org/music/United_States_Marine_Band/Holiday_Music_Selections) 标记为 Public Domain Mark 1.0。音频以原样保存为 `public/audio/we-wish-you-a-merry-christmas.mp3`，未修改。之前的《Deck The Halls》和《Snowfall》文件保留用于缓存旧页面，不再作为当前配乐。
 
 ### 开源库
 
