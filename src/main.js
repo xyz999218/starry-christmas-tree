@@ -58,6 +58,7 @@ const dom = {
   btnUpload: $('#btn-upload'),
   btnGift: $('#btn-gift'),
   btnMusic: $('#btn-music'),
+  btnCamera: $('#btn-camera'),
   bgMusic: $('#bg-music'),
   btnManage: $('#btn-manage'),
   btnFullscreen: $('#btn-fullscreen'),
@@ -1083,6 +1084,43 @@ async function startCameraFromPanel() {
   }
 }
 
+const CAMERA_ON_PHASES = new Set(['requesting', 'loading', 'active']);
+
+function isCameraEnabledOrStarting(phase = state.cameraPhase) {
+  return CAMERA_ON_PHASES.has(phase);
+}
+
+function updateCameraToggleUi(phase = state.cameraPhase) {
+  if (!dom.btnCamera) return;
+  const on = isCameraEnabledOrStarting(phase);
+  const busy = phase === 'requesting' || phase === 'loading';
+  dom.btnCamera.classList.toggle('is-on', on);
+  dom.btnCamera.classList.toggle('is-off', !on);
+  dom.btnCamera.setAttribute('aria-pressed', String(on));
+  dom.btnCamera.setAttribute('aria-label', on
+    ? (busy ? '摄像头正在打开，点击可取消' : '摄像头：开')
+    : '摄像头：关');
+  dom.btnCamera.title = on
+    ? (busy ? '取消打开摄像头' : '关闭摄像头')
+    : '开启摄像头';
+}
+
+function stopCameraFromUi() {
+  if (!camera) return;
+  const wasOpening = isCameraBusy();
+  camera.stop();
+  showToast(wasOpening ? '已取消打开摄像头' : '摄像头已关闭，手势也一起停止', 2400);
+}
+
+function toggleCameraFromUi() {
+  if (state.entranceOpen) return;
+  if (isCameraEnabledOrStarting()) {
+    stopCameraFromUi();
+    return;
+  }
+  startCameraFromPanel();
+}
+
 // ---------------------------------------------------------------------------
 // Camera UI
 // ---------------------------------------------------------------------------
@@ -1251,6 +1289,7 @@ function setGestureStatus(gesture) {
 
 function handleCameraPhase(phase, error) {
   state.cameraPhase = phase;
+  updateCameraToggleUi(phase);
   if (phase === 'requesting') {
     setGestureBackground(false);
     showCameraPanel('loading', {
@@ -2010,12 +2049,14 @@ function setupEventListeners() {
 
   dom.startCamera.addEventListener('click', startCameraFromPanel);
   dom.retryCamera.addEventListener('click', startCameraFromPanel);
-  dom.stopCamera.addEventListener('click', () => camera?.stop());
-  dom.gestureSelectionStop.addEventListener('click', () => camera?.stop());
+  dom.stopCamera.addEventListener('click', stopCameraFromUi);
+  dom.gestureSelectionStop.addEventListener('click', stopCameraFromUi);
+  dom.btnCamera.addEventListener('click', toggleCameraFromUi);
   dom.dismissCameraError.addEventListener('click', () => {
     state.cameraPhase = 'idle';
     state.cameraError = null;
     showCameraPanel('idle');
+    updateCameraToggleUi('idle');
   });
 
   dom.btnManage.addEventListener('click', openManageModal);
@@ -2154,7 +2195,7 @@ function handleGlobalKeydown(event) {
     if (typing) return;
     if (event.key === 'c' || event.key === 'C') {
       if (event.repeat) return;
-      if (state.cameraPhase === 'active') camera?.stop();
+      if (isCameraEnabledOrStarting()) stopCameraFromUi();
       return;
     }
     if (event.key === 'ArrowLeft') {
@@ -2202,8 +2243,7 @@ function handleGlobalKeydown(event) {
     if (!event.repeat) dom.fileInput.click();
   } else if (event.key === 'c' || event.key === 'C') {
     if (event.repeat) return;
-    if (state.cameraPhase === 'active') camera?.stop();
-    else startCameraFromPanel();
+    toggleCameraFromUi();
   } else if (event.key === 'f' || event.key === 'F') {
     if (!event.repeat) toggleFullscreen();
   }
@@ -2405,6 +2445,7 @@ async function init() {
     },
   });
   camera.setPreviewEnabled(false);
+  updateCameraToggleUi('idle');
 
   setupEventListeners();
 
