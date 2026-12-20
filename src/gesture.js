@@ -1,21 +1,17 @@
-import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import { HandGestureMapper } from './gesture-mapping.js';
-import { pickRightHand } from './handedness.js';
 
-const HAND_CONNECTIONS = [
-  [0, 1], [1, 2], [2, 3], [3, 4],
-  [0, 5], [5, 6], [6, 7], [7, 8],
-  [5, 9], [9, 10], [10, 11], [11, 12],
-  [9, 13], [13, 14], [14, 15], [15, 16],
-  [13, 17], [17, 18], [18, 19], [19, 20],
-  [0, 17],
-];
-
-// 30 fps gives the gesture mapper fresh landmarks without forcing the browser
-// to run a full model inference on every 60 fps render frame. The interval is
-// raised automatically when a device/delegate needs more time per inference.
+// 30 fps gives the mapper fresh landmarks without forcing the browser to run
+// a full model inference on every 60 fps render frame. The worker also reports
+// the real inference cost, so slow machines automatically reduce the rate.
 const GPU_INTERVAL_MS = 30;
 const CPU_INTERVAL_MS = 55;
+const WORKER_START_TIMEOUT_MS = 15000;
+const CPU_START_TIMEOUT_MS = 24000;
+const FRAME_CAPTURE_WIDTH = 320;
+const FRAME_CAPTURE_HEIGHT = 240;
+const SLOW_GPU_MS = 90;
+const SLOW_GPU_STREAK = 6;
+const FRAME_STALL_MS = 2500;
 
 function errorWithCode(message, code) {
   const error = new Error(message);
@@ -23,27 +19,43 @@ function errorWithCode(message, code) {
   return error;
 }
 
+function withTimeout(promise, ms, message, code) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = window.setTimeout(() => reject(errorWithCode(message, code)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => window.clearTimeout(timer));
+}
+
 export function describeCameraError(error) {
   if (!error) return '摄像头暂时无法使用，请稍后再试。';
   if (error.code === 'gesture-model') {
-    return '手势模型没有加载成功，请刷新页面再试，或先用下方按钮和拖动来操作。';
+    return '手势模型没有加载成功。请确认网络能访问本站，刷新页面后再试，或先用下方按钮和拖动操作。';
+  }
+  if (error.code === 'gesture-model-timeout') {
+    return '手势模型加载超时了。第一次打开要下载约 18 MB 的模型和识别引擎；请检查网络，刷新或再点一次「开启手势」，也可以先用按钮和拖动。';
   }
   if (error.code === 'camera-unsupported') {
-    return '这个浏览器不支持调用摄像头，请换用较新的 Edge 或 Chrome。';
+    return '这个浏览器不支持调用摄像头，请换用较新的 Edge、Chrome、Firefox 或 Safari。';
+  }
+  if (error.code === 'camera-play-timeout') {
+    return '摄像头已经授权，但画面没有开始播放。请关掉其他占用摄像头的程序后再试一次。';
   }
   switch (error.name) {
     case 'NotAllowedError':
     case 'PermissionDeniedError':
     case 'SecurityError':
-      return '摄像头权限没有开启。允许浏览器使用摄像头后再试一次。';
+      return '摄像头权限没有开启。请点击浏览器地址栏左侧的摄像头/锁图标，把摄像头设为「允许」，然后刷新页面再试。';
     case 'NotFoundError':
     case 'DevicesNotFoundError':
-      return '没有找到可用的摄像头。';
+      return '没有找到可用的摄像头。请确认摄像头已连接，或在系统设置中启用它。';
     case 'NotReadableError':
     case 'TrackStartError':
       return '摄像头正被其他程序占用，关掉它后再试一次。';
     case 'OverconstrainedError':
       return '摄像头不支持当前分辨率，换一个摄像头试试。';
+    case 'NotSupportedError':
+      return '当前浏览器或打开方式不支持摄像头接口。请用 HTTPS 地址在较新的 Edge、Chrome 或 Safari 中打开。';
     case 'AbortError':
       return '摄像头启动被中断了，再试一次。';
     default:
@@ -52,43 +64,46 @@ export function describeCameraError(error) {
 }
 
 /**
- * Owns the webcam stream, the MediaPipe hand model and the landmark preview.
- * It never uploads anything: every frame is processed locally in this tab.
+ * Owns the webcam and MediaPipe worker. The model runs off the UI thread so
+ * a slow GPU/CPU can never freeze the Christmas scene or the camera start UI.
+ * Every frame stays local in this tab; nothing is uploaded.
  */
 export class CameraGestureController {
   constructor({ video, canvas, onFrame, onPhase, onVideoSize, onError }) {
     this.video = video;
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
     this.onFrame = onFrame || (() => {});
     this.onPhase = onPhase || (() => {});
     this.onVideoSize = onVideoSize || (() => {});
     this.onError = onError || (() => {});
+    this.onStatus = null;
 
     this.mapper = new HandGestureMapper();
     this.running = false;
     this.starting = false;
     this.phase = 'idle';
     this.stream = null;
-    this.model = null;
-    this.vision = null;
-    this.delegate = null;
-    this.modelPromise = null;
+    this.worker = null;
+    this.workerReady = false;
+    this.workerDelegate = null;
+    this.workerInitPromise = null;
+    this.workerStatus = '';
     this.recovering = false;
     this.startPromise = null;
     this.session = 0;
+    this.frameSeq = 0;
+    this.inFlight = null;
     this.lastDetectAt = 0;
     this.lastInferenceMs = 0;
     this.detectIntervalMs = GPU_INTERVAL_MS;
     this.lastVideoTime = -1;
     this.lastMapAt = 0;
-    this.lastHandPresent = false;
-    this.hasDrawn = false;
+    this.slowGpuFrames = 0;
+    this.lastRecoveryAt = 0;
+    this.delegate = null;
+    this.previewEnabled = true;
     this.videoWidth = 0;
     this.videoHeight = 0;
-    /** Off in this app: the camera is watched silently in the background. */
-    this.previewEnabled = true;
-    this.handedness = 'right';
 
     this._onVideoMetadata = this.handleVideoMetadata.bind(this);
     this.video.addEventListener('loadedmetadata', this._onVideoMetadata);
@@ -109,76 +124,241 @@ export class CameraGestureController {
     this.onVideoSize(width, height);
   }
 
-  async createModel(delegate) {
-    const options = {
-      baseOptions: {
-        modelAssetPath: new URL('models/hand_landmarker.task', document.baseURI).href,
-        delegate,
-      },
-      runningMode: 'VIDEO',
-      // Detect both hands so the right hand still wins if the left is visible.
-      numHands: 2,
-      // Slightly stricter than the defaults: false hands from a busy webcam
-      // background were briefly driving the scene, causing gesture jumps.
-      minHandDetectionConfidence: 0.6,
-      minHandPresenceConfidence: 0.6,
-      minTrackingConfidence: 0.6,
-    };
-    return HandLandmarker.createFromOptions(this.vision, options);
+  // -------------------------------------------------------------------------
+  // Worker lifecycle
+  // -------------------------------------------------------------------------
+
+  _disposeWorker() {
+    if (this.worker) {
+      this.worker.onmessage = null;
+      this.worker.onerror = null;
+      try {
+        this.worker.terminate();
+      } catch {
+        // already gone
+      }
+    }
+    this.worker = null;
+    this.workerReady = false;
+    this.workerDelegate = null;
+    this.delegate = null;
+    this.workerStatus = '';
+    this.inFlight = null;
   }
 
-  prepareModel() {
-    if (this.model) return Promise.resolve(this.model);
-    if (this.modelPromise) return this.modelPromise;
+  _spawnWorker(forceCpu, timeoutMs) {
+    this._disposeWorker();
+    let worker;
+    try {
+      // Classic worker: MediaPipe's WASM loader uses importScripts(), which
+      // module workers do not support. Vite bundles the worker as one IIFE.
+      worker = new Worker(new URL('./gesture-worker.js', import.meta.url));
+    } catch (error) {
+      return Promise.reject(errorWithCode(error?.message || 'gesture worker failed', 'gesture-model'));
+    }
+    this.worker = worker;
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = window.setTimeout(() => {
+        if (settled || this.worker !== worker) return;
+        settled = true;
+        reject(errorWithCode('gesture model startup timeout', 'gesture-model-timeout'));
+      }, timeoutMs);
+      const finish = (error) => {
+        if (settled || this.worker !== worker) return;
+        settled = true;
+        window.clearTimeout(timer);
+        if (error) reject(error);
+        else resolve();
+      };
+      worker.onmessage = (event) => {
+        if (this.worker !== worker) return;
+        const message = event.data || {};
+        if (message.type === 'ready') {
+          this.workerReady = true;
+          this.workerDelegate = message.delegate;
+          this.delegate = message.delegate;
+          this.workerStatus = '';
+          finish();
+        } else if (message.type === 'init-error') {
+          finish(errorWithCode(message.error || 'gesture model init failed', 'gesture-model'));
+        } else if (message.type === 'status') {
+          this.workerStatus = message.message || '';
+          this.onStatus?.(this.workerStatus, message.stage);
+        } else if (message.type === 'result') {
+          this._handleResult(message);
+        } else if (message.type === 'frame-error') {
+          this._handleFrameError(message);
+        }
+      };
+      worker.onerror = (event) => {
+        finish(errorWithCode(event?.message || 'gesture worker script failed', 'gesture-model'));
+      };
+      worker.onmessageerror = () => {
+        finish(errorWithCode('gesture worker message failed', 'gesture-model'));
+      };
+      worker.postMessage({
+        type: 'init',
+        baseUri: new URL('./', document.baseURI).href,
+        forceCpu: Boolean(forceCpu),
+      });
+    });
+  }
 
-    this.modelPromise = (async () => {
+  /**
+   * Start loading the model. It is safe to call this long before the user
+   * clicks the camera: the worker downloads and warms the graph in the
+   * background, so clicking "开始手势" usually opens immediately.
+   */
+  ensureWorker({ forceCpu = false } = {}) {
+    if (this.worker && this.workerReady && (!forceCpu || this.workerDelegate === 'CPU')) {
+      return Promise.resolve();
+    }
+    if (this.workerInitPromise && !forceCpu) return this.workerInitPromise;
+
+    const run = (async () => {
       try {
-        if (!this.vision) {
-          const wasmPath = new URL('mediapipe/wasm/', document.baseURI).href;
-          this.vision = await FilesetResolver.forVisionTasks(wasmPath);
-        }
-        try {
-          this.model = await this.createModel('GPU');
-          this.delegate = 'GPU';
-        } catch (gpuError) {
-          // WebGL acceleration is not available everywhere; the CPU (WASM)
-          // delegate is slower but just as accurate.
-          this.model = await this.createModel('CPU');
-          this.delegate = 'CPU';
-        }
-        return this.model;
+        await this._spawnWorker(forceCpu, forceCpu ? CPU_START_TIMEOUT_MS : WORKER_START_TIMEOUT_MS);
       } catch (error) {
-        this.modelPromise = null;
-        throw errorWithCode(error?.message || 'gesture model failed', 'gesture-model');
+        this._disposeWorker();
+        if (forceCpu) throw error;
+        // A hung/slow GPU driver or a worker-init failure: retry once using
+        // the CPU/WASM path. The model/wasm files are already cached by then.
+        this.onStatus?.('正在切换兼容模式（CPU）…', 'cpu');
+        await this._spawnWorker(true, CPU_START_TIMEOUT_MS);
       }
     })();
-
-    return this.modelPromise;
+    this.workerInitPromise = run;
+    const clear = () => {
+      if (this.workerInitPromise === run) this.workerInitPromise = null;
+    };
+    run.then(clear, clear);
+    return run;
   }
 
-  async recoverToCpu() {
-    if (this.recovering || this.delegate === 'CPU' || !this.vision) return;
+  /** Background prefetch; do not compete with page startup or limited data. */
+  prewarm() {
+    if (this.running || this.starting || this.workerReady) return;
+    const connection = navigator.connection;
+    if (connection && (connection.saveData || /(^|-)2g$/.test(connection.effectiveType || ''))) return;
+    this.ensureWorker().catch(() => {});
+  }
+
+  _handleResult(message) {
+    const flight = this.inFlight;
+    if (!flight || flight.seq !== message.seq) return;
+    this.inFlight = null;
+    if (!this.running) return;
+
+    const inferenceMs = Number.isFinite(message.inferenceMs) ? message.inferenceMs : 0;
+    this.lastInferenceMs = inferenceMs;
+    const isCpu = this.workerDelegate === 'CPU';
+    const floor = isCpu ? CPU_INTERVAL_MS : GPU_INTERVAL_MS;
+    const adaptive = Math.max(floor, inferenceMs * (isCpu ? 1.7 : 1.25));
+    this.detectIntervalMs = Math.min(180, Math.max(floor, adaptive));
+
+    // If a GPU starts fast but steadily takes too long under the WebGL scene,
+    // move inference to WASM automatically instead of making every gesture lag.
+    if (!isCpu && inferenceMs > SLOW_GPU_MS) {
+      this.slowGpuFrames += 1;
+      if (this.slowGpuFrames >= SLOW_GPU_STREAK) {
+        this.slowGpuFrames = 0;
+        this._switchToCpu('gpu-slow');
+      }
+    } else if (!isCpu) {
+      this.slowGpuFrames = 0;
+    }
+
+    const now = performance.now();
+    const deltaSeconds = this.lastMapAt
+      ? Math.min(0.12, (now - this.lastMapAt) / 1000)
+      : 1 / 30;
+    this.lastMapAt = now;
+    const gesture = this.mapper.update(message.landmarks || null, deltaSeconds);
+    this.onFrame(gesture, {
+      worker: true,
+      delegate: this.workerDelegate,
+      inferenceMs,
+    });
+  }
+
+  _handleFrameError(message) {
+    const flight = this.inFlight;
+    if (!flight || flight.seq !== message.seq) return;
+    this.inFlight = null;
+    if (!this.running) return;
+    if (this.workerDelegate === 'GPU') this._switchToCpu('gpu-frame-error');
+    else this._recoverCpuWorker('frame-error');
+  }
+
+  _switchToCpu(reason) {
+    if (this.recovering) return;
     this.recovering = true;
-    const sessionAtStart = this.session;
+    this.inFlight = null;
+    this.mapper.reset();
+    this.lastDetectAt = 0;
+    this.slowGpuFrames = 0;
+    this.ensureWorker({ forceCpu: true })
+      .then(() => {
+        if (!this.running) return;
+        this.detectIntervalMs = CPU_INTERVAL_MS;
+        this.lastMapAt = 0;
+      })
+      .catch((error) => {
+        this.onError(errorWithCode(`${error?.message || 'CPU worker failed'} (${reason})`, 'gesture-model'));
+      })
+      .finally(() => {
+        this.recovering = false;
+      });
+  }
+
+  _recoverCpuWorker(reason) {
+    if (this.recovering || performance.now() - this.lastRecoveryAt < 5000) return;
+    this.lastRecoveryAt = performance.now();
+    this.recovering = true;
+    this.inFlight = null;
+    this.mapper.reset();
+    this.lastDetectAt = 0;
+    this._disposeWorker();
+    this.ensureWorker({ forceCpu: true })
+      .then(() => {
+        if (!this.running) return;
+        this.detectIntervalMs = CPU_INTERVAL_MS;
+        this.lastMapAt = 0;
+      })
+      .catch((error) => {
+        this.onError(errorWithCode(`${error?.message || 'CPU worker failed'} (${reason})`, 'gesture-model'));
+      })
+      .finally(() => {
+        this.recovering = false;
+      });
+  }
+
+  // -------------------------------------------------------------------------
+  // Camera start/stop
+  // -------------------------------------------------------------------------
+
+  async requestCameraStream() {
+    const preferred = {
+      audio: false,
+      video: {
+        facingMode: 'user',
+        width: { ideal: 640 },
+        height: { ideal: 480 },
+        frameRate: { ideal: 30 },
+      },
+    };
     try {
-      const next = await this.createModel('CPU');
-      if (sessionAtStart !== this.session) {
-        next.close?.();
-        return;
-      }
-      const previous = this.model;
-      this.model = next;
-      this.delegate = 'CPU';
-      previous?.close?.();
-      this.mapper.reset();
-      this.lastDetectAt = 0;
-      this.detectIntervalMs = CPU_INTERVAL_MS;
+      return await navigator.mediaDevices.getUserMedia(preferred);
     } catch (error) {
-      if (sessionAtStart === this.session) {
-        this.onError(errorWithCode(error?.message || 'gesture model failed', 'gesture-model'));
+      // Some integrated cameras reject even "ideal" constraints. A plain
+      // request is much more likely to work than showing a dead-end error.
+      if (error?.name === 'OverconstrainedError'
+        || error?.name === 'ConstraintNotSatisfiedError'
+        || error?.name === 'TypeError') {
+        return await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
       }
-    } finally {
-      this.recovering = false;
+      throw error;
     }
   }
 
@@ -194,19 +374,18 @@ export class CameraGestureController {
 
     this.startPromise = (async () => {
       let stream = null;
+      let modelPromise = null;
       try {
         if (!navigator.mediaDevices?.getUserMedia) {
           throw errorWithCode('getUserMedia unavailable', 'camera-unsupported');
         }
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: {
-            facingMode: 'user',
-            width: { ideal: 640 },
-            height: { ideal: 480 },
-            frameRate: { ideal: 30, max: 30 },
-          },
-        });
+
+        // Start model loading in the worker immediately, in parallel with the
+        // permission prompt. It is normally already warm from prewarm().
+        modelPromise = this.ensureWorker();
+        modelPromise.catch(() => {});
+
+        stream = await this.requestCameraStream();
         if (session !== this.session) {
           stream.getTracks().forEach((track) => track.stop());
           return;
@@ -215,22 +394,29 @@ export class CameraGestureController {
         this.video.srcObject = stream;
         this.video.muted = true;
         this.video.playsInline = true;
-        await this.video.play();
-        if (session !== this.session) return;
-
         this.phase = 'loading';
         this.onPhase('loading');
-        await this.prepareModel();
+
+        await withTimeout(
+          Promise.resolve(this.video.play()),
+          6000,
+          'camera picture did not start',
+          'camera-play-timeout',
+        );
+        if (session !== this.session) return;
+
+        await modelPromise;
         if (session !== this.session) return;
 
         this.mapper.reset();
         this.lastDetectAt = 0;
-        this.detectIntervalMs = this.delegate === 'CPU' ? CPU_INTERVAL_MS : GPU_INTERVAL_MS;
-        this.lastInferenceMs = 0;
-        this.lastVideoTime = -1;
         this.lastMapAt = 0;
-        this.lastHandPresent = false;
-        this.hasDrawn = false;
+        this.lastVideoTime = -1;
+        this.lastInferenceMs = 0;
+        this.inFlight = null;
+        this.slowGpuFrames = 0;
+        this.frameSeq = 0;
+        this.detectIntervalMs = this.workerDelegate === 'CPU' ? CPU_INTERVAL_MS : GPU_INTERVAL_MS;
         this.running = true;
         this.starting = false;
         this.phase = 'active';
@@ -263,15 +449,14 @@ export class CameraGestureController {
     this.stream?.getTracks?.().forEach((track) => track.stop());
     this.stream = null;
     this.video.srcObject = null;
+    this.inFlight = null;
     this.clearOverlay();
     this.onPhase('stopped');
   }
 
   clearOverlay() {
-    if (!this.ctx || !this.canvas.width || !this.canvas.height) return;
-    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    this.lastHandPresent = false;
-    this.hasDrawn = false;
+    if (!this.canvas || !this.canvas.getContext || !this.canvas.width || !this.canvas.height) return;
+    this.canvas.getContext('2d')?.clearRect(0, 0, this.canvas.width, this.canvas.height);
   }
 
   setPreviewEnabled(enabled) {
@@ -279,118 +464,60 @@ export class CameraGestureController {
     if (!this.previewEnabled) this.clearOverlay();
   }
 
+  // -------------------------------------------------------------------------
+  // Frame pump (main thread): capture a small bitmap, never run inference here
+  // -------------------------------------------------------------------------
+
   update(now) {
-    if (!this.running || this.recovering || !this.model) return;
+    if (!this.running || this.recovering || !this.worker || !this.workerReady) return;
     const video = this.video;
     if (video.readyState < 2 || video.videoWidth === 0) return;
-    if (now - this.lastDetectAt < this.detectIntervalMs) return;
-    this.lastDetectAt = now;
-    if (video.currentTime === this.lastVideoTime) return;
-    this.lastVideoTime = video.currentTime;
 
-    let results;
-    const inferenceStarted = performance.now();
-    try {
-      results = this.model.detectForVideo(video, now);
-    } catch (error) {
-      // GPU delegate can fail on some drivers. Switch to WASM once and retry.
-      if (this.delegate === 'GPU') this.recoverToCpu();
-      return;
-    }
-    const inferenceCost = performance.now() - inferenceStarted;
-    this.lastInferenceMs = inferenceCost;
-    const floor = this.delegate === 'CPU' ? CPU_INTERVAL_MS : GPU_INTERVAL_MS;
-    // Leave breathing room for rendering. A slow GPU/CPU gets a lower landmark
-    // rate instead of stalling every animation frame and accumulating lag.
-    const adaptive = Math.max(floor, inferenceCost * (this.delegate === 'CPU' ? 1.7 : 1.25));
-    this.detectIntervalMs = Math.min(140, Math.max(floor, adaptive));
-
-    // Only the user's right hand is allowed to drive the scene. If only the
-    // left hand is in view, the mapper receives null and every gesture stops.
-    const landmarks = pickRightHand(results);
-    const deltaSeconds = this.lastMapAt ? (now - this.lastMapAt) / 1000 : 1 / 30;
-    this.lastMapAt = now;
-    const gesture = this.mapper.update(landmarks, deltaSeconds);
-    if (this.previewEnabled) this.drawPreview(landmarks, gesture);
-    this.onFrame(gesture, results);
-  }
-
-  drawPreview(landmarks, gesture) {
-    const ctx = this.ctx;
-    const width = this.canvas.width;
-    const height = this.canvas.height;
-    if (!ctx || !width || !height) return;
-
-    if (!landmarks) {
-      if (this.lastHandPresent || this.hasDrawn) {
-        ctx.clearRect(0, 0, width, height);
-        this.hasDrawn = false;
+    if (this.inFlight) {
+      if (now - this.inFlight.startedAt > FRAME_STALL_MS
+        && performance.now() - this.lastRecoveryAt > 5000) {
+        this.lastRecoveryAt = performance.now();
+        if (this.workerDelegate === 'GPU') this._switchToCpu('frame-stall');
+        else this._recoverCpuWorker('frame-stall');
       }
-      this.lastHandPresent = false;
       return;
     }
+    if (now - this.lastDetectAt < this.detectIntervalMs) return;
+    if (video.currentTime === this.lastVideoTime) return;
 
-    this.hasDrawn = true;
-    this.lastHandPresent = true;
-    ctx.clearRect(0, 0, width, height);
-    const scale = Math.max(1, width / 640);
-    const toX = (point) => point.x * width;
-    const toY = (point) => point.y * height;
+    this.lastDetectAt = now;
+    this.lastVideoTime = video.currentTime;
+    const seq = ++this.frameSeq;
+    const timestamp = now;
+    this.inFlight = { seq, startedAt: now };
 
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.shadowColor = 'rgba(255, 191, 94, 0.85)';
-    ctx.shadowBlur = 9 * scale;
-
-    // Bones.
-    ctx.lineWidth = 2.4 * scale;
-    for (const [from, to] of HAND_CONNECTIONS) {
-      const a = landmarks[from];
-      const b = landmarks[to];
-      if (!a || !b) continue;
-      ctx.strokeStyle = 'rgba(255, 235, 199, 0.72)';
-      ctx.beginPath();
-      ctx.moveTo(toX(a), toY(a));
-      ctx.lineTo(toX(b), toY(b));
-      ctx.stroke();
-    }
-
-    // Accent color follows what the hand is currently doing.
-    const accentColor = gesture.mode === 'ok'
-      ? '#ffd27a'
-      : gesture.mode === 'zoom-in'
-        ? '#ffd27a'
-        : gesture.mode === 'zoom-out'
-          ? '#ff9bc9'
-          : gesture.mode === 'pan'
-            ? '#a8f2c8'
-            : gesture.mode === 'rotate'
-              ? '#9fe8ff'
-              : '#ffe1ae';
-    ctx.strokeStyle = accentColor;
-    ctx.lineWidth = 2 * scale;
-    ctx.shadowColor = accentColor;
-
-    // Joints.
-    landmarks.forEach((point, index) => {
-      const radius = (index === 4 || index === 8 ? 5.2 : index === 0 ? 4.6 : 3.2) * scale;
-      ctx.beginPath();
-      ctx.arc(toX(point), toY(point), radius, 0, Math.PI * 2);
-      ctx.fillStyle = index === 4 || index === 8 ? accentColor : 'rgba(255, 246, 230, 0.94)';
-      ctx.fill();
-    });
-
-    // A reticle around the index fingertip — the point that actually steers.
-    if (gesture.pointerActive) {
-      const tip = landmarks[8];
-      ctx.strokeStyle = accentColor;
-      ctx.globalAlpha = 0.9;
-      ctx.lineWidth = 1.7 * scale;
-      ctx.beginPath();
-      ctx.arc(toX(tip), toY(tip), 12 * scale, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.restore();
+    const capture = async () => {
+      let bitmap;
+      try {
+        bitmap = await createImageBitmap(video, {
+          resizeWidth: FRAME_CAPTURE_WIDTH,
+          resizeHeight: FRAME_CAPTURE_HEIGHT,
+          resizeQuality: 'low',
+        });
+      } catch (firstError) {
+        try {
+          bitmap = await createImageBitmap(video);
+        } catch {
+          if (this.inFlight?.seq === seq) this.inFlight = null;
+          return;
+        }
+      }
+      if (!this.running || !this.inFlight || this.inFlight.seq !== seq || !this.worker) {
+        bitmap?.close?.();
+        return;
+      }
+      try {
+        this.worker.postMessage({ type: 'frame', seq, timestamp, bitmap }, [bitmap]);
+      } catch {
+        bitmap?.close?.();
+        if (this.inFlight?.seq === seq) this.inFlight = null;
+      }
+    };
+    capture();
   }
 }

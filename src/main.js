@@ -1265,7 +1265,7 @@ function handleCameraPhase(phase, error) {
     setGestureBackground(false);
     showCameraPanel('loading', {
       title: '正在准备手势识别…',
-      text: '第一次打开会加载手势模型，请稍等片刻',
+      text: '第一次打开会下载约 18 MB 的手势模型并预热，之后会使用浏览器缓存；显卡不兼容时会自动切换兼容模式',
     });
     if (state.entranceOpen) setEntranceBusy(true);
     return;
@@ -2273,6 +2273,10 @@ async function init() {
   updateZoomUi(stage.targetScale);
   setStageInteractionEnabled();
   startRenderLoop();
+  // Load and warm the hand model off the main thread while the visitor is
+  // still looking at the entrance scene. Clicking "开启手势" then opens
+  // quickly instead of only starting an ~18 MB download at that moment.
+  window.setTimeout(() => camera?.prewarm(), 900);
   updateCloudUi();
 
   window.requestAnimationFrame(() => {
