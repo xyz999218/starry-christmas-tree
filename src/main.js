@@ -1280,9 +1280,13 @@ function handleCameraPhase(phase, error) {
       hideEntranceError();
       dismissEntrance();
     }
-    showToast(state.photos.length === 0
-      ? '手势已在后台运行 · 先点右上角「添加回忆」'
-      : '手势已在后台运行 · 把想看的回忆星移到中央，比个 OK 打开');
+    if (camera && !camera.workerReady) {
+      showToast('摄像头已打开 · 手势模型还在后台加载，先用触摸或鼠标也可以', 5200);
+    } else {
+      showToast(state.photos.length === 0
+        ? '手势已在后台运行 · 先点右上角「添加回忆」'
+        : '手势已在后台运行 · 把想看的回忆星移到中央，比个 OK 打开');
+    }
     return;
   }
   if (phase === 'error') {

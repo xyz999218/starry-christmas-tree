@@ -104,6 +104,13 @@ export class CameraGestureController {
     this.previewEnabled = true;
     this.videoWidth = 0;
     this.videoHeight = 0;
+    // Reusable small DOM canvas: works with drawImage(video) in Chrome,
+    // Edge, Firefox and Safari (some Safari versions reject the resize
+    // options accepted by createImageBitmap(video)).
+    this.captureCanvas = document.createElement('canvas');
+    this.captureCanvas.width = FRAME_CAPTURE_WIDTH;
+    this.captureCanvas.height = FRAME_CAPTURE_HEIGHT;
+    this.captureCtx = this.captureCanvas.getContext('2d');
 
     this._onVideoMetadata = this.handleVideoMetadata.bind(this);
     this.video.addEventListener('loadedmetadata', this._onVideoMetadata);
@@ -375,6 +382,7 @@ export class CameraGestureController {
     this.startPromise = (async () => {
       let stream = null;
       let modelPromise = null;
+      let modelFailure = null;
       try {
         if (!navigator.mediaDevices?.getUserMedia) {
           throw errorWithCode('getUserMedia unavailable', 'camera-unsupported');
@@ -383,7 +391,32 @@ export class CameraGestureController {
         // Start model loading in the worker immediately, in parallel with the
         // permission prompt. It is normally already warm from prewarm().
         modelPromise = this.ensureWorker();
-        modelPromise.catch(() => {});
+        modelPromise.then(() => {
+          if (session !== this.session || !this.running) return;
+          // The camera is already live; attach the freshly-warmed model.
+          this.mapper.reset();
+          this.lastDetectAt = 0;
+          this.lastMapAt = 0;
+          this.inFlight = null;
+          this.slowGpuFrames = 0;
+          this.detectIntervalMs = this.workerDelegate === 'CPU' ? CPU_INTERVAL_MS : GPU_INTERVAL_MS;
+          this.onFrame(this.mapper.update(null, 1 / 30), {
+            worker: true,
+            delegate: this.workerDelegate,
+            modelReady: true,
+          });
+        }, (error) => {
+          modelFailure = error;
+          if (session !== this.session || !this.running) return;
+          // Camera opened, but the model could not start even after fallback.
+          // Release the webcam and surface an actionable error rather than
+          // leaving an endless loading state.
+          this.stop();
+          this.onError(errorWithCode(
+            error?.message || 'gesture model failed',
+            error?.code === 'gesture-model-timeout' ? 'gesture-model-timeout' : 'gesture-model',
+          ));
+        });
 
         stream = await this.requestCameraStream();
         if (session !== this.session) {
@@ -405,8 +438,8 @@ export class CameraGestureController {
         );
         if (session !== this.session) return;
 
-        await modelPromise;
         if (session !== this.session) return;
+        if (modelFailure) throw modelFailure;
 
         this.mapper.reset();
         this.lastDetectAt = 0;
@@ -494,18 +527,11 @@ export class CameraGestureController {
     const capture = async () => {
       let bitmap;
       try {
-        bitmap = await createImageBitmap(video, {
-          resizeWidth: FRAME_CAPTURE_WIDTH,
-          resizeHeight: FRAME_CAPTURE_HEIGHT,
-          resizeQuality: 'low',
-        });
-      } catch (firstError) {
-        try {
-          bitmap = await createImageBitmap(video);
-        } catch {
-          if (this.inFlight?.seq === seq) this.inFlight = null;
-          return;
-        }
+        this.captureCtx.drawImage(video, 0, 0, FRAME_CAPTURE_WIDTH, FRAME_CAPTURE_HEIGHT);
+        bitmap = await createImageBitmap(this.captureCanvas);
+      } catch {
+        if (this.inFlight?.seq === seq) this.inFlight = null;
+        return;
       }
       if (!this.running || !this.inFlight || this.inFlight.seq !== seq || !this.worker) {
         bitmap?.close?.();
