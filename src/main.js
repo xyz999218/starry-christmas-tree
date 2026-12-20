@@ -92,6 +92,7 @@ const dom = {
   gestureSelectionStop: $('#gesture-selection-stop'),
   lightbox: $('#lightbox'),
   lightboxViewport: $('.lb-media-viewport'),
+  lightboxStage: $('.lb-photo-stage'),
   lightboxImg: $('#lightbox-img'),
   lightboxVideo: $('#lightbox-video'),
   lightboxCaption: $('#lightbox-caption'),
@@ -181,6 +182,7 @@ let dragDepth = 0;
 let animationStarted = false;
 
 const LIGHTBOX_ZOOM_MAX = 4;
+const LIGHTBOX_PHOTO_PADDING = 24;
 /** After a two-finger wave exits the viewer, ignore the trailing wave. */
 const VIEWER_EXIT_COOLDOWN_MS = 450;
 /** One click of the left/right controls turns the tree by a fixed arc. */
@@ -1605,25 +1607,64 @@ function finalizeCaption() {
 // Lightbox
 // ---------------------------------------------------------------------------
 
-function applyLightboxZoom() {
-  const scale = state.lightboxZoom;
-  const zoomed = scale > 1.0001;
-  if (zoomed && dom.lightboxViewport) {
-    const { width, height } = dom.lightboxViewport.getBoundingClientRect();
-    const maxX = Math.max(0, width * (scale - 1) / 2);
-    const maxY = Math.max(0, height * (scale - 1) / 2);
-    state.lightboxPanX = clamp(state.lightboxPanX, -maxX, maxX);
-    state.lightboxPanY = clamp(state.lightboxPanY, -maxY, maxY);
-  } else {
-    state.lightboxPanX = 0;
-    state.lightboxPanY = 0;
+function lightboxBaseSize() {
+  const viewport = dom.lightboxViewport;
+  if (!viewport) return { width: 320, height: 320 };
+  // clientWidth/Height ignore the card's entrance transform (scale .98), while
+  // hidden scrollbars keep these values stable during zoom in/out.
+  const availableWidth = Math.max(80, viewport.clientWidth - LIGHTBOX_PHOTO_PADDING);
+  const availableHeight = Math.max(80, viewport.clientHeight - LIGHTBOX_PHOTO_PADDING);
+  let aspect = 1;
+  if (dom.lightboxVideo && !dom.lightboxVideo.hidden
+    && dom.lightboxVideo.videoWidth > 0 && dom.lightboxVideo.videoHeight > 0) {
+    aspect = dom.lightboxVideo.videoWidth / dom.lightboxVideo.videoHeight;
+  } else if (dom.lightboxImg && !dom.lightboxImg.hidden
+    && dom.lightboxImg.naturalWidth > 0 && dom.lightboxImg.naturalHeight > 0) {
+    aspect = dom.lightboxImg.naturalWidth / dom.lightboxImg.naturalHeight;
   }
-  const transform = zoomed
-    ? `translate3d(${state.lightboxPanX.toFixed(2)}px, ${state.lightboxPanY.toFixed(2)}px, 0) scale(${scale})`
-    : '';
-  if (dom.lightboxImg) dom.lightboxImg.style.transform = transform;
-  if (dom.lightboxVideo) dom.lightboxVideo.style.transform = transform;
-  dom.lightboxViewport?.classList.toggle('is-zoomed', zoomed);
+  aspect = clamp(aspect, 0.25, 4);
+  let width;
+  let height;
+  if (aspect >= 1) {
+    width = Math.min(availableWidth, availableHeight * aspect);
+    height = width / aspect;
+  } else {
+    height = Math.min(availableHeight, availableWidth / aspect);
+    width = height * aspect;
+  }
+  return { width: Math.max(1, width), height: Math.max(1, height) };
+}
+
+/**
+ * Zoom is a real layout resize of the photograph, not transform:scale().
+ * The image box grows inside a scrollable viewport, so the whole photograph
+ * remains a single real element; when it is larger than the viewport the
+ * viewport scrolls instead of magnifying a cropped local patch.
+ */
+function applyLightboxZoom(anchor = null) {
+  if (!dom.lightboxViewport || !dom.lightboxImg) return;
+  const zoom = clamp(state.lightboxZoom, 1, LIGHTBOX_ZOOM_MAX);
+  state.lightboxZoom = zoom;
+  const viewport = dom.lightboxViewport;
+  const fit = lightboxBaseSize();
+  const width = fit.width * zoom;
+  const height = fit.height * zoom;
+  for (const media of [dom.lightboxImg, dom.lightboxVideo]) {
+    if (!media) continue;
+    media.style.width = `${width.toFixed(2)}px`;
+    media.style.height = `${height.toFixed(2)}px`;
+    media.style.transform = '';
+  }
+  const zoomed = zoom > 1.0001;
+  viewport.classList.toggle('is-zoomed', zoomed);
+  if (anchor && zoomed) {
+    // Preserve the viewport centre when the actual photo box changes size.
+    viewport.scrollLeft = anchor.x * viewport.scrollWidth - viewport.clientWidth / 2;
+    viewport.scrollTop = anchor.y * viewport.scrollHeight - viewport.clientHeight / 2;
+  } else if (!zoomed) {
+    viewport.scrollLeft = 0;
+    viewport.scrollTop = 0;
+  }
 }
 
 function resetLightboxZoom() {
@@ -1637,31 +1678,44 @@ function resetLightboxZoom() {
 
 function zoomLightboxBy(factor) {
   if (!state.lightboxPhotoId || !Number.isFinite(factor) || factor <= 0) return;
-  state.lightboxZoom = clamp(state.lightboxZoom * factor, 1, LIGHTBOX_ZOOM_MAX);
-  applyLightboxZoom();
+  const viewport = dom.lightboxViewport;
+  let anchor = { x: 0.5, y: 0.5 };
+  if (viewport && state.lightboxZoom > 1.0001
+    && viewport.scrollWidth > 0 && viewport.scrollHeight > 0) {
+    anchor = {
+      x: (viewport.scrollLeft + viewport.clientWidth / 2) / viewport.scrollWidth,
+      y: (viewport.scrollTop + viewport.clientHeight / 2) / viewport.scrollHeight,
+    };
+  }
+  const nextZoom = clamp(state.lightboxZoom * factor, 1, LIGHTBOX_ZOOM_MAX);
+  if (Math.abs(nextZoom - state.lightboxZoom) < 1e-5) return;
+  state.lightboxZoom = nextZoom;
+  applyLightboxZoom(anchor);
 }
 
 function panLightboxByNormalized(dx, dy) {
   if (!state.lightboxPhotoId || state.lightboxZoom <= 1.0001) return;
   if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
-  const rect = dom.lightboxViewport?.getBoundingClientRect();
-  if (!rect) return;
-  state.lightboxPanX += dx * rect.width;
-  state.lightboxPanY += dy * rect.height;
-  applyLightboxZoom();
+  const viewport = dom.lightboxViewport;
+  if (!viewport) return;
+  // The photo is a larger real layout box inside a scroll container now.
+  viewport.scrollLeft -= dx * viewport.clientWidth;
+  viewport.scrollTop -= dy * viewport.clientHeight;
 }
 
 function startLightboxPan(event) {
   if (!state.lightboxPhotoId || state.lightboxZoom <= 1.0001) return;
+  const viewport = dom.lightboxViewport;
+  if (!viewport) return;
   if (event.pointerType === 'mouse' && event.button !== 0) return;
   state.lightboxDrag = {
     pointerId: event.pointerId,
     startX: event.clientX,
     startY: event.clientY,
-    panX: state.lightboxPanX,
-    panY: state.lightboxPanY,
+    scrollLeft: viewport.scrollLeft,
+    scrollTop: viewport.scrollTop,
   };
-  dom.lightboxViewport?.classList.add('is-panning');
+  viewport.classList.add('is-panning');
   try { dom.lightboxImg.setPointerCapture(event.pointerId); } catch (error) { /* synthetic pointers */ }
   event.preventDefault();
 }
@@ -1669,9 +1723,10 @@ function startLightboxPan(event) {
 function moveLightboxPan(event) {
   const drag = state.lightboxDrag;
   if (!drag || drag.pointerId !== event.pointerId) return;
-  state.lightboxPanX = drag.panX + event.clientX - drag.startX;
-  state.lightboxPanY = drag.panY + event.clientY - drag.startY;
-  applyLightboxZoom();
+  const viewport = dom.lightboxViewport;
+  if (!viewport) return;
+  viewport.scrollLeft = drag.scrollLeft - (event.clientX - drag.startX);
+  viewport.scrollTop = drag.scrollTop - (event.clientY - drag.startY);
   event.preventDefault();
 }
 
@@ -1714,6 +1769,7 @@ function revealVideoPoster(photo) {
   dom.lightboxImg.hidden = false;
   if (dom.lightboxImg.src !== photo.src) dom.lightboxImg.src = photo.src;
   dom.lightboxImg.alt = photo.caption || '视频封面';
+  applyLightboxZoom();
 }
 
 /**
@@ -1774,6 +1830,7 @@ function renderLightbox() {
   dom.lightboxCaption.value = photo.caption || '我们的回忆';
   dom.lightboxCaption.title = '点击可以修改回忆标题';
   updateLightboxMeta();
+  applyLightboxZoom();
 }
 
 function openLightbox(photoId, { fromGesture = false } = {}) {
@@ -1798,6 +1855,7 @@ function openLightbox(photoId, { fromGesture = false } = {}) {
   dismissHint();
   window.requestAnimationFrame(() => {
     dom.lightboxClose.focus({ preventScroll: true });
+    if (state.lightboxPhotoId) applyLightboxZoom();
   });
 }
 
@@ -2034,6 +2092,12 @@ function setupEventListeners() {
   dom.lightboxImg.addEventListener('pointermove', moveLightboxPan);
   dom.lightboxImg.addEventListener('pointerup', endLightboxPan);
   dom.lightboxImg.addEventListener('pointercancel', endLightboxPan);
+  dom.lightboxVideo.addEventListener('loadedmetadata', () => {
+    if (state.lightboxPhotoId && !dom.lightboxVideo.hidden) applyLightboxZoom();
+  });
+  window.addEventListener('resize', () => {
+    if (state.lightboxPhotoId) applyLightboxZoom();
+  });
   dom.lightboxVideo.addEventListener('error', () => {
     if (!dom.lightboxVideo.getAttribute('src') || dom.lightboxVideo.hidden) return;
     const photo = findPhoto(state.lightboxPhotoId);
