@@ -822,5 +822,22 @@ export function createEnvironment(scene) {
     brightStarMaterial.uniforms.uPixelRatio.value = pixelRatio;
   }
 
-  return { root, update, setViewport };
+  /**
+   * Reduce particle counts and secondary layers when the GPU is struggling.
+   * The real astrophotography and the tree remain intact; snow, motes and the
+   * second aurora curtain are the cheapest things to trim first.
+   */
+  function setQuality(level) {
+    const q = Math.max(0, Math.min(3, Math.round(level)));
+    snowGeometry.setDrawRange(0, q >= 3 ? 220 : (q === 2 ? 520 : (q === 1 ? 1000 : snowCount)));
+    moteGeometry.setDrawRange(0, q >= 3 ? 40 : (q === 2 ? 80 : (q === 1 ? 130 : moteCount)));
+    nearStars.visible = q < 2;
+    groundStars.visible = q < 2;
+    swirlGroup.visible = q < 2;
+    auroraB.visible = q < 2;
+    milkyPhoto.material.opacity = q === 0 ? 0.42 : (q === 1 ? 0.36 : 0.3);
+    auroraPhoto.material.opacity = q === 0 ? 0.48 : (q === 1 ? 0.44 : 0.4);
+  }
+
+  return { root, update, setViewport, setQuality };
 }

@@ -58,6 +58,8 @@ export class Stage {
     this.width = 1;
     this.height = 1;
     this.pixelRatio = 1;
+    this.quality = 0;
+    this._lastDrawAt = 0;
     this.time = 0;
     this.reducedMotion = typeof window !== 'undefined' && window.matchMedia
       ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -107,6 +109,7 @@ export class Stage {
     this.scene.add(this.hemisphereLight);
 
     const moonLight = new THREE.DirectionalLight('#b9d1ff', 1.32);
+    this.keyLight = moonLight;
     moonLight.position.set(-8, 17, 11);
     moonLight.target.position.set(0, 3.2, 0);
     moonLight.castShadow = true;
@@ -879,19 +882,64 @@ export class Stage {
     this.environment.update(dt, time);
   }
 
-  render() {
-    this.composer.render();
+  // -------------------------------------------------------------------------
+  // Adaptive quality
+  //   0 high   : full bloom + 4x MSAA + shadows, pixel ratio capped at 1.5
+  //   1 balanced: bloom, shadows off, pixel ratio capped at 1.0
+  //   2 smooth : direct render (no bloom/MSAA), fewer particles, ratio <= 0.8
+  //   3 eco    : direct render at <= 0.65, 30 fps cadence and minimal particles
+  // -------------------------------------------------------------------------
+  _targetPixelRatio() {
+    const mobile = (this.width / Math.max(1, this.height)) < 0.9;
+    const caps = mobile ? [1.25, 1, 0.8, 0.65] : [1.5, 1, 0.8, 0.65];
+    return Math.max(0.5, Math.min(window.devicePixelRatio || 1, caps[this.quality] ?? 1.5));
+  }
+
+  _applyRenderSize() {
+    this.pixelRatio = this._targetPixelRatio();
+    this.renderer.setPixelRatio(this.pixelRatio);
+    this.renderer.setSize(this.width, this.height, false);
+    this.composer.setPixelRatio(this.pixelRatio);
+    this.composer.setSize(this.width, this.height);
+    this.environment.setViewport(this.height, this.camera.fov, this.pixelRatio);
+    this.tree.setViewport(this.height, this.camera.fov, this.pixelRatio);
+  }
+
+  /** Called by the performance monitor when a slower device needs relief. */
+  setQuality(level) {
+    const next = clamp(Math.round(level), 0, 3);
+    if (next === this.quality) return this.quality;
+    this.quality = next;
+    const high = next === 0;
+    this.renderer.shadowMap.enabled = high;
+    if (this.keyLight) this.keyLight.castShadow = high;
+    this.environment.setQuality?.(next);
+    if (this.width > 0 && this.height > 0) this._applyRenderSize();
+    return this.quality;
+  }
+
+  render(nowMs = performance.now()) {
+    // In eco mode, draw at most 30 fps. A regular 30 fps cadence looks much
+    // calmer on integrated graphics than an irregular 15–25 fps stream.
+    if (this.quality >= 3 && nowMs - this._lastDrawAt < 30) return;
+    this._lastDrawAt = nowMs;
+    if (this.quality >= 2) {
+      this.renderer.setRenderTarget(null);
+      this.renderer.render(this.scene, this.camera);
+    } else {
+      this.composer.render();
+    }
   }
 
   resize() {
     const width = Math.max(1, this.container.clientWidth || window.innerWidth);
     const height = Math.max(1, this.container.clientHeight || window.innerHeight);
-    if (width === this.width && height === this.height && this.pixelRatio === Math.min(window.devicePixelRatio || 1, 2)) {
+    if (width === this.width && height === this.height
+      && this.pixelRatio === this._targetPixelRatio()) {
       return;
     }
     this.width = width;
     this.height = height;
-    this.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
 
     const aspect = width / height;
     const fov = aspect < 0.9 ? 46 : 40;
@@ -912,12 +960,6 @@ export class Stage {
     this._applyZoomCamera();
     this.camera.updateProjectionMatrix();
 
-    this.renderer.setPixelRatio(this.pixelRatio);
-    this.renderer.setSize(width, height, false);
-    this.composer.setPixelRatio(this.pixelRatio);
-    this.composer.setSize(width, height);
-
-    this.environment.setViewport(height, fov, this.pixelRatio);
-    this.tree.setViewport(height, fov, this.pixelRatio);
+    this._applyRenderSize();
   }
 }

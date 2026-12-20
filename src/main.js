@@ -2209,19 +2209,97 @@ function handleFatal(error) {
   }
 }
 
+const QUALITY_MESSAGES = [
+  '',
+  '已自动关闭实时阴影，保留泛光与圣诞树细节',
+  '已切换到流畅画面：关闭泛光并降低内部渲染分辨率',
+  '已启用最低负载模式：保留树、照片和真实背景，30 帧绘制',
+];
+
+/** Pick a sensible starting point from hardware hints before the first frames. */
+function pickInitialRenderQuality() {
+  try {
+    const gl = stage.renderer.getContext();
+    const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
+    const rendererName = String(debugInfo
+      ? gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL)
+      : '');
+    // Software rendering (VMs, remote desktops, disabled hardware acceleration)
+    // is far too slow for bloom. Start in the lightest mode immediately.
+    if (/swiftshader|llvmpipe|software|basic render/i.test(rendererName)) return 3;
+    const mobile = window.matchMedia?.('(max-width: 720px)')?.matches;
+    if (mobile) return 1;
+    const cores = navigator.hardwareConcurrency || 8;
+    const memory = navigator.deviceMemory || 8;
+    const dpr = window.devicePixelRatio || 1;
+    if ((cores <= 4 || memory <= 4) && dpr >= 1.5) return 1;
+    if (cores <= 2 || memory <= 2) return 2;
+    return 0;
+  } catch {
+    return 0;
+  }
+}
+
+function setRenderQuality(level, { auto = false } = {}) {
+  if (!stage) return 0;
+  const previous = stage.quality;
+  const next = stage.setQuality(level);
+  if (auto && next !== previous) {
+    showToast(QUALITY_MESSAGES[next] || '已调整画面质量', 3200);
+  }
+  return next;
+}
+
 function startRenderLoop() {
   if (animationStarted) return;
   animationStarted = true;
   let lastTime = performance.now();
+  let perfWindowStart = performance.now();
+  let perfFrames = 0;
+  let perfSlowFrames = 0;
+  let slowWindows = 0;
+  let warmupUntil = perfWindowStart + 1800;
+  let lastAdjustAt = 0;
 
   const frame = (nowMs) => {
     window.requestAnimationFrame(frame);
-    const dt = Math.min(0.05, Math.max(0, (nowMs - lastTime) / 1000));
+    const rawMs = Math.max(0, nowMs - lastTime);
+    const dt = Math.min(0.05, rawMs / 1000);
     lastTime = nowMs;
     camera?.update(nowMs);
     stage.update(dt, nowMs / 1000, nowMs);
-    stage.render();
+    stage.render(nowMs);
     updateGestureSelection();
+
+    perfFrames += 1;
+    if (rawMs > 32 && rawMs < 1000) perfSlowFrames += 1;
+    if (document.hidden) {
+      perfFrames = 0;
+      perfSlowFrames = 0;
+      perfWindowStart = nowMs;
+      return;
+    }
+    const elapsed = nowMs - perfWindowStart;
+    if (elapsed < 1200) return;
+    const fps = perfFrames * 1000 / elapsed;
+    const slowRatio = perfFrames > 0 ? perfSlowFrames / perfFrames : 0;
+    perfFrames = 0;
+    perfSlowFrames = 0;
+    perfWindowStart = nowMs;
+    // Ignore a tab that was in the background or a debugger pause.
+    if (elapsed > 3000 || nowMs < warmupUntil || nowMs - lastAdjustAt < 2200) return;
+    if (stage.quality >= 3) {
+      slowWindows = 0;
+      return;
+    }
+    if (fps < 44 || slowRatio > 0.18) slowWindows += 1;
+    else slowWindows = Math.max(0, slowWindows - 1);
+    if (slowWindows >= 2) {
+      slowWindows = 0;
+      lastAdjustAt = nowMs;
+      warmupUntil = nowMs + 1200;
+      setRenderQuality(stage.quality + 1, { auto: true });
+    }
   };
   window.requestAnimationFrame(frame);
 }
@@ -2243,6 +2321,8 @@ async function init() {
     onPhotoMove: handlePhotoMove,
     onZoomChange: handleZoomChange,
   });
+  const initialQuality = pickInitialRenderQuality();
+  if (initialQuality > 0) setRenderQuality(initialQuality);
 
   camera = new CameraGestureController({
     video: dom.camVideo,
@@ -2316,6 +2396,7 @@ async function init() {
       updateCloudUi,
       toggleMusic,
       startMusicIfEnabled,
+      setRenderQuality,
       zoomLightboxBy,
       panLightboxByNormalized,
       handleGestureFrame,
