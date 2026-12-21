@@ -153,6 +153,7 @@ const state = {
   uiStationCount: 0,
   entranceOpen: true,
   treeShowActive: false,
+  autoEnterAfterTreeShow: false,
   treeTheme: 'silver',
   themeOpen: false,
   cameraPhase: 'idle',
@@ -1117,7 +1118,7 @@ async function handleCloudCreate() {
   }
 }
 
-async function hydrateCloudFromUrl() {
+async function hydrateCloudFromUrl({ fromBootLink = false } = {}) {
   const code = readLinkCodeFromHash();
   if (!code) return false;
   showToast('正在打开礼物链接…', 10000);
@@ -1139,8 +1140,11 @@ async function hydrateCloudFromUrl() {
     applyCloudUrl(code);
     state.cloudMessage = '礼物链接已打开。想继续添加就点「添加回忆」；加完后点礼物图标，再「重新生成并复制礼物链接」发出去。';
     updateCloudUi();
-    if (state.entranceOpen) dismissEntrance();
-    showToast('礼物链接已打开，可以继续添加照片或视频', 4400);
+    const sharedShow = fromBootLink ? startSharedGiftShow() : false;
+    if (!sharedShow) {
+      if (state.entranceOpen) dismissEntrance();
+      showToast('礼物链接已打开，可以继续添加照片或视频', 4400);
+    }
     return true;
   } catch (error) {
     state.cloudMessage = error?.message || '这份礼物链接打不开';
@@ -1214,7 +1218,10 @@ function setEntranceBusy(busy) {
 
 function dismissEntrance() {
   if (!state.entranceOpen) return;
-  if (state.treeShowActive) finishTreeShowUi();
+  if (state.treeShowActive) {
+    state.autoEnterAfterTreeShow = false;
+    finishTreeShowUi();
+  }
   state.entranceOpen = false;
   dom.entrance.classList.add('is-closed');
   dom.entrance.setAttribute('aria-hidden', 'true');
@@ -1243,6 +1250,43 @@ function finishTreeShowUi() {
   dom.merryChristmas?.classList.add('is-visible');
   updateGiftDedicationProgress(1);
   if (wasActive) dom.entrance?.setAttribute('aria-hidden', 'false');
+  if (state.autoEnterAfterTreeShow) {
+    state.autoEnterAfterTreeShow = false;
+    if (state.entranceOpen) dismissEntrance();
+  }
+}
+
+/**
+ * A gift opened from a shared link at boot should play the full personalized
+ * opening: restart the silver particle show with the received photos and
+ * gift metadata already in place, then enter the tree automatically when it
+ * ends (or is skipped). This is what the sender sees as their intended gift.
+ */
+function startSharedGiftShow() {
+  if (!stage || !state.entranceOpen) return false;
+  if (state.treeTheme !== 'silver') {
+    state.treeTheme = 'silver';
+    stage.setTreeTheme('silver');
+    saveTreeThemePreference();
+    updateThemeUi();
+  }
+  state.autoEnterAfterTreeShow = true;
+  state.treeShowActive = true;
+  dom.entrance.hidden = false;
+  dom.entrance.classList.remove('is-closed');
+  dom.entrance.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('entrance-open', 'tree-show-active');
+  dom.merryChristmas.classList.remove('is-visible');
+  dom.toast?.classList.remove('is-visible');
+  window.clearTimeout(toastTimer);
+  stage.startTreeShow();
+  renderGiftDedication();
+  dom.skipTreeShow.setAttribute('aria-hidden', 'false');
+  if (dom.boot) {
+    dom.boot.classList.add('is-done');
+    window.setTimeout(() => { dom.boot.hidden = true; }, 900);
+  }
+  return true;
 }
 
 function isCameraBusy() {
@@ -2767,7 +2811,7 @@ async function init() {
   }
   if (linkCodeAtBoot) {
     window.setTimeout(() => {
-      hydrateCloudFromUrl().catch(() => {});
+      hydrateCloudFromUrl({ fromBootLink: true }).catch(() => {});
     }, 80);
   }
 }
