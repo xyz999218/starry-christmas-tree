@@ -52,6 +52,11 @@ const dom = {
   boot: $('#boot'),
   skipTreeShow: $('#skip-tree-show'),
   merryChristmas: $('#merry-christmas'),
+  giftDedication: $('#gift-dedication'),
+  giftDedicationTo: $('#gift-dedication-to'),
+  giftDedicationTitle: $('#gift-dedication-title'),
+  giftDedicationMessage: $('#gift-dedication-message'),
+  giftDedicationFrom: $('#gift-dedication-from'),
   entrance: $('#entrance'),
   entranceError: $('#entrance-error'),
   enterCamera: $('#enter-camera'),
@@ -301,12 +306,14 @@ function applyTreeTheme(theme) {
     document.body.classList.add('tree-show-active');
     dom.merryChristmas.classList.remove('is-visible');
     stage.startTreeShow();
+    renderGiftDedication();
     dom.skipTreeShow.setAttribute('aria-hidden', 'false');
   } else {
     state.treeShowActive = false;
     document.body.classList.remove('tree-show-active');
     if (state.treeTheme === 'silver') stage.finishTreeShow();
     dom.merryChristmas.classList.add('is-visible');
+    updateGiftDedicationProgress(1);
   }
   updateThemeUi();
   showToast(next === 'classic' ? '已换成「星夜暖金」' : '已换成「银白流光」', 2600);
@@ -411,7 +418,6 @@ function fadeMusicTo(target, duration = 900, done = null) {
 async function startMusicIfEnabled({ force = false } = {}) {
   const audio = dom.bgMusic;
   if (!audio || !state.musicEnabled) return false;
-  if (state.entranceOpen && !force) return false;
   if (!audio.paused) {
     if (audio.volume < MUSIC_VOLUME - 0.02) fadeMusicTo(MUSIC_VOLUME, 500);
     return true;
@@ -425,7 +431,7 @@ async function startMusicIfEnabled({ force = false } = {}) {
     // the next pointer/key gesture retries once the browser allows audio.
     return false;
   }
-  if (!state.musicEnabled || state.entranceOpen && !force) {
+  if (!state.musicEnabled) {
     audio.pause();
     return false;
   }
@@ -656,6 +662,7 @@ function clearGiftMeta() {
 }
 
 function renderGiftNote() {
+  renderGiftDedication();
   if (!dom.giftNote) return;
   const meta = state.giftMeta;
   if (!meta || state.photos.length === 0
@@ -678,6 +685,52 @@ function renderGiftNote() {
     dom.giftNote.append(span);
   }
   dom.giftNote.classList.remove('is-hidden');
+}
+
+// The personalized dedication is drawn in the same script as Merry Christmas.
+// During the silver opening each line follows the tree's growing progress so
+// the words appear as the cones of light settle into place. When no gift meta
+// has been written, the whole layer stays hidden and the scene is unchanged.
+function renderGiftDedication() {
+  if (!dom.giftDedication) return;
+  const meta = state.giftMeta || {};
+  const to = (meta.to || '').trim();
+  const title = (meta.title || '').trim();
+  const message = (meta.message || '').trim();
+  const from = (meta.from || '').trim();
+  const hasText = Boolean(to || title || message || from);
+  dom.giftDedication.classList.toggle('is-hidden', !hasText);
+  dom.giftDedication.classList.toggle('is-visible', hasText);
+  dom.giftDedication.classList.toggle('is-long', message.length > 70);
+  dom.giftDedication.classList.toggle('is-very-long', message.length > 140);
+  dom.giftDedicationTo.textContent = to ? `To ${to}` : '';
+  dom.giftDedicationTitle.textContent = title;
+  dom.giftDedicationMessage.textContent = message;
+  dom.giftDedicationFrom.textContent = from ? `— ${from}` : '';
+  dom.giftDedicationTo.classList.toggle('is-empty', !to);
+  dom.giftDedicationTitle.classList.toggle('is-empty', !title);
+  dom.giftDedicationMessage.classList.toggle('is-empty', !message);
+  dom.giftDedicationFrom.classList.toggle('is-empty', !from);
+  dom.giftDedication.setAttribute('aria-hidden', hasText ? 'false' : 'true');
+  if (hasText) {
+    updateGiftDedicationProgress(state.treeShowActive
+      ? (stage?.getTreeGrowProgress?.() ?? 0)
+      : 1);
+  }
+}
+
+function updateGiftDedicationProgress(progress) {
+  if (!dom.giftDedication || dom.giftDedication.classList.contains('is-hidden')) return;
+  const grow = clamp(progress, 0, 1);
+  const reveal = (element, alpha, lift = 14) => {
+    const a = clamp(alpha, 0, 1);
+    element.style.opacity = a.toFixed(3);
+    element.style.transform = `translateY(${((1 - a) * lift).toFixed(2)}px)`;
+  };
+  reveal(dom.giftDedicationTo, (grow - 0.13) / 0.22, 12);
+  reveal(dom.giftDedicationTitle, (grow - 0.24) / 0.26, 16);
+  reveal(dom.giftDedicationMessage, (grow - 0.46) / 0.30, 16);
+  reveal(dom.giftDedicationFrom, (grow - 0.68) / 0.22, 12);
 }
 
 function syncGiftForm() {
@@ -1188,6 +1241,7 @@ function finishTreeShowUi() {
   dom.skipTreeShow?.setAttribute('aria-hidden', 'true');
   dom.skipTreeShow?.blur?.();
   dom.merryChristmas?.classList.add('is-visible');
+  updateGiftDedicationProgress(1);
   if (wasActive) dom.entrance?.setAttribute('aria-hidden', 'false');
 }
 
@@ -2549,6 +2603,9 @@ function startRenderLoop() {
       if (stage.getTreeShowProgress() >= 0.77) dom.merryChristmas?.classList.add('is-visible');
       if (!stage.treeShowActive) finishTreeShowUi();
     }
+    updateGiftDedicationProgress(state.treeShowActive
+      ? (stage.getTreeGrowProgress?.() ?? 1)
+      : 1);
     stage.render(nowMs);
     updateGestureSelection();
 
@@ -2635,6 +2692,7 @@ async function init() {
   camera.setPreviewEnabled(false);
   updateCameraToggleUi('idle');
   updateThemeUi();
+  renderGiftDedication();
 
   setupEventListeners();
 
@@ -2651,6 +2709,10 @@ async function init() {
   updateZoomUi(stage.targetScale);
   setStageInteractionEnabled();
   startRenderLoop();
+  // The audio element tries to play as soon as the page has initialised. Browsers
+  // that require a user gesture still allow it on the first click/tap/keypress
+  // (including the skip button, style chooser or the first entrance button).
+  startMusicIfEnabled().catch(() => {});
   // Load and warm the hand model off the main thread while the visitor is
   // still looking at the entrance scene. Clicking "开启手势" then opens
   // quickly instead of only starting an ~18 MB download at that moment.

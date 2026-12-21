@@ -3040,6 +3040,136 @@ body.entrance-open:not(.tree-show-active) .merry-christmas {
   }
 }
 
+/* ---------------------------------------------------------------------------
+   Personalized gift dedication — written in the same script as Merry Christmas
+   and revealed in step with the growing tree.
+   --------------------------------------------------------------------------- */
+
+.gift-dedication {
+  position: absolute;
+  left: 50%;
+  bottom: 126px;
+  z-index: 132;
+  width: min(88vw, 760px);
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 12px);
+  transition: opacity 1s ease, transform 1.2s var(--ease-out);
+}
+
+.gift-dedication::before {
+  content: "";
+  position: absolute;
+  inset: -22px -36px;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(2, 6, 18, 0.74) 0%, rgba(2, 6, 18, 0.36) 48%, transparent 76%);
+  filter: blur(8px);
+}
+
+.gift-dedication.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.gift-dedication p {
+  margin: 0;
+  font-family: "Merry Script", "KaiTi", "STKaiti", "Kaiti SC", "Times New Roman", cursive;
+  font-weight: 400;
+  font-style: normal;
+  line-height: 1.18;
+  text-shadow:
+    0 0 6px rgba(250, 247, 239, 0.62),
+    0 0 22px rgba(255, 216, 160, 0.34),
+    0 4px 22px rgba(0, 2, 10, 0.86);
+  will-change: opacity, transform;
+}
+
+.gift-dedication-to {
+  color: #ffe4b6;
+  font-size: clamp(26px, 2.5vw, 38px);
+}
+
+.gift-dedication-title {
+  margin-top: 3px !important;
+  color: #fff8e8;
+  font-size: clamp(36px, 3.9vw, 58px);
+  line-height: 1.08 !important;
+  text-shadow:
+    0 0 7px rgba(255, 249, 235, 0.72),
+    0 0 28px rgba(255, 210, 146, 0.40),
+    0 4px 24px rgba(0, 2, 10, 0.88);
+}
+
+.gift-dedication-message {
+  max-width: min(82vw, 700px);
+  margin: 8px auto 0 !important;
+  color: #eef5ff;
+  font-size: clamp(22px, 2vw, 31px);
+  line-height: 1.34 !important;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.gift-dedication-from {
+  margin-top: 5px !important;
+  color: #ffe4b6;
+  font-size: clamp(24px, 2.15vw, 34px);
+}
+
+.gift-dedication.is-long .gift-dedication-message {
+  font-size: clamp(19px, 1.65vw, 26px);
+}
+
+.gift-dedication.is-very-long .gift-dedication-title {
+  font-size: clamp(30px, 3.3vw, 46px);
+}
+
+.gift-dedication.is-very-long .gift-dedication-message {
+  font-size: clamp(17px, 1.4vw, 22px);
+  line-height: 1.3 !important;
+}
+
+.gift-dedication .is-empty {
+  display: none;
+}
+
+body.entrance-open:not(.tree-show-active) .gift-dedication {
+  opacity: 0;
+}
+
+/* The dedication belongs to the 9.8s opening; once the tree is complete the
+   normal (smaller) gift note in the left panel carries the same words. */
+body:not(.tree-show-active) .gift-dedication {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+@media (max-width: 680px) {
+  .gift-dedication {
+    bottom: calc(200px + env(safe-area-inset-bottom, 0px));
+    width: min(92vw, 760px);
+  }
+
+  .gift-dedication-to {
+    font-size: 27px;
+  }
+
+  .gift-dedication-title {
+    font-size: 36px;
+  }
+
+  .gift-dedication-message {
+    font-size: 21px;
+  }
+
+  .gift-dedication-from {
+    font-size: 25px;
+  }
+}
+
 @media (max-width: 380px) {
   .brand-text strong {
     font-size: 16px;

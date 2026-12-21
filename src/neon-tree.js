@@ -961,6 +961,11 @@ export class ChristmasTree {
     return clamp(this.showTime / TREE_SHOW_DURATION, 0, 1);
   }
 
+  /** 0→1 while the particle cone itself is growing (used to hang photos in sync). */
+  getGrowProgress() {
+    return clamp((this.showTime - SHOW.growStart) / (SHOW.growEnd - SHOW.growStart), 0, 1);
+  }
+
   _applyShowState() {
     const st = this.showTime;
     const uShow = clamp((st - SHOW.growStart) / (SHOW.growEnd - SHOW.growStart), 0, 1);

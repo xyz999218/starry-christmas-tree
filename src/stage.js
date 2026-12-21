@@ -884,6 +884,9 @@ export class Stage {
 
     this.tree.update(dt, time, this.camera);
     if (this.treeShowActive && this.tree.showComplete) this.setTreeShowActive(false);
+    if (this.treeShowActive) {
+      this.ornaments.setTreeShowProgress?.(this.tree.getGrowProgress?.() ?? 1);
+    }
     this.ornaments.update(dt, time);
     this.meteorFX.update(dt);
     this.environment.update(dt, time);
@@ -929,7 +932,10 @@ export class Stage {
   /** Hide the interactive photos/reindeer while the particle show builds the tree. */
   setTreeShowActive(active) {
     this.treeShowActive = Boolean(active);
-    this.ornaments.group.visible = !this.treeShowActive;
+    this.ornaments.group.visible = true;
+    this.ornaments.setTreeShowProgress?.(this.treeShowActive
+      ? (this.tree.getGrowProgress?.() ?? 0)
+      : 1);
     for (const reindeer of this.holidayLife?.reindeer || []) {
       reindeer.visible = !this.treeShowActive;
     }
@@ -951,6 +957,10 @@ export class Stage {
 
   getTreeShowProgress() {
     return this.tree.getShowProgress?.() ?? 1;
+  }
+
+  getTreeGrowProgress() {
+    return this.tree.getGrowProgress?.() ?? 1;
   }
 
   _createTree(theme) {

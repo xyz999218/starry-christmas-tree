@@ -173,6 +173,7 @@ export class PhotoOrnaments {
     this.glowTexture = createGlowTexture(256);
     this.selectionTexture = createSelectionRingTexture();
     this.selectedId = null;
+    this.showProgress = 1;
     this.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     this.planeGeometry = new THREE.PlaneGeometry(PHOTO_STAR.worldSize, PHOTO_STAR.worldSize);
     this._targetColor = new THREE.Color();
@@ -366,6 +367,15 @@ export class PhotoOrnaments {
     this.selectedId = photoId && this.cards.has(photoId) ? photoId : null;
   }
 
+  /**
+   * During the silver particle opening, photos hang one after another as the
+   * tree grows (0 = none yet, 1 = all settled). Outside the opening this is 1.
+   */
+  setTreeShowProgress(progress) {
+    const next = Number.isFinite(progress) ? clamp(progress, 0, 1) : 1;
+    this.showProgress = next;
+  }
+
   getCardForPhoto(photoId) {
     return this.cards.get(photoId) || null;
   }
@@ -380,6 +390,17 @@ export class PhotoOrnaments {
 
   update(dt, time) {
     const colorEase = 1 - Math.exp(-4.5 * dt);
+    const showActive = this.showProgress < 0.999;
+    let showOrder = null;
+    if (showActive) {
+      showOrder = new Map();
+      const ordered = [...this.cards.values()].sort((a, b) => (
+        (a.target?.y ?? 0) - (b.target?.y ?? 0) || a.phase - b.phase
+      ));
+      ordered.forEach((card, index) => {
+        showOrder.set(card, ordered.length > 1 ? index / (ordered.length - 1) : 0.35);
+      });
+    }
 
     for (const card of this.cards.values()) {
       card.current.angle = dampAngle(card.current.angle, card.target.angle, 5.5, dt);
@@ -398,18 +419,36 @@ export class PhotoOrnaments {
       const { angle, y, radius } = card.current;
       const bob = Math.sin(time * (isActive ? 1.15 : 0.7) + card.phase) * (0.02 + card.activeAmount * 0.014);
       const twinkleScale = 1 + Math.sin(time * 1.55 + card.phase) * (0.012 + card.activeAmount * 0.014);
+      // During the particle-tree opening the uploaded stars are lowered onto
+      // their positions one after another (bottom branches first). Each one
+      // starts above its branch, small and dim, then drops and settles with a
+      // soft flash — all without changing the actual layout targets.
+      let showEase = 1;
+      let showDrop = 0;
+      let showGlow = 0;
+      if (showActive) {
+        const order = showOrder.get(card) ?? 0.35;
+        const start = 0.24 + order * 0.50;
+        const local = clamp((this.showProgress - start) / 0.18, 0, 1);
+        showEase = 1 - Math.pow(1 - local, 3);
+        showDrop = (1 - showEase) * 0.38;
+        showGlow = Math.sin(Math.PI * local) * 0.16;
+      }
       const scale = Math.max(
         0.0001,
         card.reveal * card.layoutScale
-        * (0.955 + card.activeAmount * 0.05 + card.flash * 0.3 + (isSelected ? 0.035 : 0)) * twinkleScale,
+        * (0.955 + card.activeAmount * 0.05 + card.flash * 0.3 + (isSelected ? 0.035 : 0)) * twinkleScale
+        * (showActive ? 0.16 + 0.84 * showEase : 1),
       );
 
-      card.group.position.set(Math.sin(angle) * radius, y + bob, Math.cos(angle) * radius);
+      card.group.position.set(Math.sin(angle) * radius, y + bob + showDrop, Math.cos(angle) * radius);
       card.group.rotation.y = angle;
       card.group.rotation.x = Math.sin(time * 0.55 + card.phase) * 0.022;
-      card.group.rotation.z = Math.sin(time * 0.32 + card.phase * 1.6) * 0.075;
+      card.group.rotation.z = Math.sin(time * 0.32 + card.phase * 1.6) * 0.075
+        + (showActive ? (1 - showEase) * Math.sin(time * 0.9 + card.phase) * 0.22 : 0);
       card.group.scale.setScalar(scale);
-      card.group.visible = card.reveal > 0.004 || card.flash > 0.02;
+      card.group.visible = (card.reveal > 0.004 || card.flash > 0.02)
+        && (!showActive || showEase > 0.002);
 
       const lit = isActive || isSelected;
       this._targetColor.copy(lit ? ACTIVE_COLOR : IDLE_COLOR);
@@ -419,7 +458,7 @@ export class PhotoOrnaments {
       const glowTarget = lit
         ? 0.1 + card.flash * 0.35 + (isSelected ? 0.07 : 0) + Math.sin(time * 1.3 + card.phase) * 0.018
         : 0.05 + Math.sin(time * 1.05 + card.phase) * 0.014;
-      card.glowMaterial.opacity = damp(card.glowMaterial.opacity, glowTarget, 4, dt);
+      card.glowMaterial.opacity = damp(card.glowMaterial.opacity, glowTarget + showGlow, 4, dt);
 
       const ringTarget = isSelected
         ? 0.79 + Math.sin(time * 4.1 + card.phase) * 0.11
