@@ -73,7 +73,7 @@ pnpm test         # 手势映射、回忆分配与媒体文件识别单元测试
 5. **树顶星芒**：树基本成形后（约 6.15 秒）银白五角星出现并始终朝向镜头，星体缩放呼吸、背后的放射星芒旋转并快速细闪、冷白光晕和点光向外打出；闪烁频率约 1.5–5.7 Hz，幅度克制，不会变成频闪。
 6. **冰湖环形光纹**：树底深蓝冰湖约 5.85 秒起显示两层向外扩散的同心光环（不同速度/频率的正弦环），加上中心柔和光斑；光环一直运动，完整树出现后也不停止。
 7. **Merry Christmas**：底部中央浮现白色手写体 “Merry Christmas”（本地打包 OFL 字体 Great Vibes，见 [许可证](public/licenses/GreatVibes-OFL.txt)）；约从开场 7.5 秒开始 1.4–1.6 秒淡入并轻微上浮，之后常驻。桌面底部居中；手机放在底栏上方，字号缩小避免横向溢出，已实测 390px 下文字与底部缩放胶囊不重叠。
-   - **写给对方的礼物名称与祝福**：在同一段开场里，`#gift-dedication` 用同一套手写体（英文 Great Vibes；中文回退到 KaiTi/STKaiti 楷体的手写感字号）把 `state.giftMeta` 的 `to / title / message / from` 逐行显现——"To 小星 / 雪夜的歌 / 愿这一树的星光… / — 阿明"。各行跟随树的生长进度 uShow 依次出现：To 约从 0.13 开始（0.22 窗口）、礼物名从 0.24 开始（0.26）、祝福从 0.46 开始（0.30）、署名从 0.68 开始（0.22），每行以透明度 + 上浮 12–16px 平滑出现；字体、位置和所有文字用 `textContent` 写入。消息 >70 字 / >140 字分别切换 `is-long`/`is-very-long` 缩小字号。没有 `state.giftMeta` 时不显示整个元素（默认页面看起来仍是原来的六角星→树→Merry Christmas）。该大字祝福只属于开场，开场结束的 entrance 页面淡入时它随 `body:not(.tree-show-active)` 隐藏；左下的常规礼物小注仍保留相同的礼物信息。实测用 `{to:'小星',title:'雪夜的歌',from:'阿明',message:'愿这一树的星光，替我陪着你。圣诞快乐，岁岁平安。'}`：grow 0.17 时 To opacity≈.18、其它还没出现；grow 0.39 时 To=1、标题≈.59；grow 0.64 时 To/标题=1、祝福≈.60；grow 0.95 时四行全为 1。刷新时 `state.giftMeta` 从 localStorage 读入并自动用于开场。
+   - **写给对方的礼物名称与祝福（右上角）**：在同一段开场里，`#gift-dedication` 用同一套手写体（英文 Great Vibes；中文回退到 KaiTi/STKaiti 楷体的手写感字号）把 `state.giftMeta` 的 `to / title / message / from` 逐行显示在**右上角、右对齐**：`To 小星 / 雪夜的歌 / 愿这一树的星光… / — 阿明`。CSS 为 `top:clamp(82px,10.5vh,118px); right:clamp(24px,4vw,64px); width:min(36vw,480px); text-align:right`，深色由右向左渐隐的柔光衬底，桌面实测块 rect 约 `x=1056,y=95,w=480,h=247、right=64`，不碰右上「跳过动画」。各行跟随树的生长进度 uShow 依次出现：To 约从 0.13 开始（0.22 窗口）、礼物名从 0.24 开始（0.26）、祝福从 0.46 开始（0.30）、署名从 **0.74** 开始（0.22）（让送礼物的人最后出现），每行以透明度 + 上浮 12–16px 平滑出现；字体、位置和所有文字用 `textContent` 写入。消息 >70 字 / >140 字分别切换 `is-long`/`is-very-long` 缩小字号；手机 ≤680px 时 `top:78px; right:18px; width:min(82vw,360px)`，仍在右上。没有 `state.giftMeta` 时不显示整个元素。该大字祝福只属于开场，开场结束后随 `body:not(.tree-show-active)` 隐藏；左下的常规礼物小注仍保留相同信息。实测从**真实生成的在线礼物链接**打开：grow=.32 时 To≈.87/title≈.31；grow=.68 时 To/title=1、祝福≈.72、From=0；grow=.92 时祝福=1、From≈.82；最终四行都=1，自动进入树后大字题词隐藏。刷新时 `state.giftMeta` 从 localStorage 读入并自动用于开场。
 8. **持续状态**：整树银白粒子、灯球与雪花持续轻微呼吸明灭；极光、雪、湖面涟漪继续缓慢流动。开场结束后粒子树保持完整稳定态，不重置。切换质量档仍会减少粒子密度（见“自动画质”）；`prefers-reduced-motion: reduce` 时跳过整个开场、直接显示完成态，并保持减少动态效果的原有行为。
 
 新的树体与特效在 `src/neon-tree.js`（类名仍导出为 `ChristmasTree`，保持 `stage.js` 原有的 `root / rotationGroup / update / setViewport` 接口，所以照片、流星、相机和手势计算的坐标系统完全不变）。`christmas-tree.js` 保留礼物盒构建函数供新的 `neon-tree.js` 复用。开场舞台仍用固定 3D 相机与原有 16:9 居中构图，支持手机竖屏自适应。`Stage.setTreeShowActive(true)` 现在让 `ornaments.group.visible=true`（不再整组隐藏），每个卡片由 `showEase` 单独门控可见与落定；结束时 `setTreeShowActive(false)` / `setTreeShowProgress(1)` 恢复全部。
@@ -120,6 +120,8 @@ pnpm test         # 手势映射、回忆分配与媒体文件识别单元测试
 ## 把整棵树当礼物送出去
 
 右上角的礼物按钮（或入场页的「收下一份礼物」）提供两种礼物：**在线链接**和**可转交礼物文件**。先点击礼物图标，填好礼物名字、给谁、你的名字和祝福，再选择下面其中一种。
+
+**四项都是必填的**：`礼物名字`、`给谁`、`你的名字`、`写一句祝福`。礼物面板顶部有红字提示和红色 `*`；没有写全会立即提示“送礼前请先写好：…”并聚焦第一个空字段，不会上传、不会生成链接、也不会下载礼物文件。有效提交时会先把四项写入 `state.giftMeta` 并保存 localStorage，再打包进 `.xmasgift` 的 `gift.json` 或在线链接的 `manifest.gift`。实测在空表单点「生成在线礼物链接」：`cloudBusy=false, cloud=false`、上传请求 0 次，状态显示缺少四项且焦点落到 `gift-name`；点「保存礼物文件」同样只显示缺项提示、不进入忙碌状态。填好四项后再生成：1 次上传成功、`cloud.code` 490 字符，解码该链接得到 `gift={title:'雪夜的歌',from:'阿明',to:'小星',message:'愿这一树的星光，替我陪着你。圣诞快乐，岁岁平安。'}`，1 张照片 URL；用这条真实生成的链接重新打开，收件人自动重播专属开场并在右上角看到四行手写题词。旧链接若 manifest 的 gift 字段在生成时为空（例如早先生成的 `#t=…`），无法凭空恢复文字，需要在礼物面板填好四项后重新生成一条。
 
 ### 发一条礼物链接
 

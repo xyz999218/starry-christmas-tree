@@ -3047,30 +3047,30 @@ body.entrance-open:not(.tree-show-active) .merry-christmas {
 
 .gift-dedication {
   position: absolute;
-  left: 50%;
-  bottom: 126px;
+  top: clamp(82px, 10.5vh, 118px);
+  right: clamp(24px, 4vw, 64px);
   z-index: 132;
-  width: min(88vw, 760px);
-  text-align: center;
+  width: min(36vw, 480px);
+  text-align: right;
   pointer-events: none;
   opacity: 0;
-  transform: translate(-50%, 12px);
+  transform: translateY(12px);
   transition: opacity 1s ease, transform 1.2s var(--ease-out);
 }
 
 .gift-dedication::before {
   content: "";
   position: absolute;
-  inset: -22px -36px;
+  inset: -26px -34px;
   z-index: -1;
-  border-radius: 50%;
-  background: radial-gradient(ellipse at center, rgba(2, 6, 18, 0.74) 0%, rgba(2, 6, 18, 0.36) 48%, transparent 76%);
-  filter: blur(8px);
+  border-radius: 34px;
+  background: linear-gradient(270deg, rgba(2, 6, 18, 0.76) 0%, rgba(2, 6, 18, 0.46) 56%, transparent 100%);
+  filter: blur(4px);
 }
 
 .gift-dedication.is-visible {
   opacity: 1;
-  transform: translate(-50%, 0);
+  transform: translateY(0);
 }
 
 .gift-dedication p {
@@ -3103,8 +3103,8 @@ body.entrance-open:not(.tree-show-active) .merry-christmas {
 }
 
 .gift-dedication-message {
-  max-width: min(82vw, 700px);
-  margin: 8px auto 0 !important;
+  max-width: 100%;
+  margin: 8px 0 0 auto !important;
   color: #eef5ff;
   font-size: clamp(22px, 2vw, 31px);
   line-height: 1.34 !important;
@@ -3149,8 +3149,9 @@ body:not(.tree-show-active) .gift-dedication {
 
 @media (max-width: 680px) {
   .gift-dedication {
-    bottom: calc(200px + env(safe-area-inset-bottom, 0px));
-    width: min(92vw, 760px);
+    top: 78px;
+    right: 18px;
+    width: min(82vw, 360px);
   }
 
   .gift-dedication-to {
@@ -3168,6 +3169,24 @@ body:not(.tree-show-active) .gift-dedication {
   .gift-dedication-from {
     font-size: 25px;
   }
+}
+
+.gift-fields-note {
+  margin: 10px 0 2px;
+  padding: 10px 13px;
+  border: 1px solid rgba(255, 219, 166, 0.2);
+  border-radius: 12px;
+  background: rgba(255, 222, 168, 0.055);
+  color: rgba(255, 232, 196, 0.82);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.gift-required {
+  margin-left: 2px;
+  color: #ffd08c;
+  font-style: normal;
+  font-weight: 700;
 }
 
 @media (max-width: 380px) {

@@ -699,15 +699,17 @@ function renderGiftDedication() {
   const title = (meta.title || '').trim();
   const message = (meta.message || '').trim();
   const from = (meta.from || '').trim();
+  const toName = to.replace(/^to[\s:：-]*/i, '').trim() || to;
+  const fromName = from.replace(/^[—–-]+\s*/, '').trim() || from;
   const hasText = Boolean(to || title || message || from);
   dom.giftDedication.classList.toggle('is-hidden', !hasText);
   dom.giftDedication.classList.toggle('is-visible', hasText);
   dom.giftDedication.classList.toggle('is-long', message.length > 70);
   dom.giftDedication.classList.toggle('is-very-long', message.length > 140);
-  dom.giftDedicationTo.textContent = to ? `To ${to}` : '';
+  dom.giftDedicationTo.textContent = to ? `To ${toName}` : '';
   dom.giftDedicationTitle.textContent = title;
   dom.giftDedicationMessage.textContent = message;
-  dom.giftDedicationFrom.textContent = from ? `— ${from}` : '';
+  dom.giftDedicationFrom.textContent = from ? `— ${fromName}` : '';
   dom.giftDedicationTo.classList.toggle('is-empty', !to);
   dom.giftDedicationTitle.classList.toggle('is-empty', !title);
   dom.giftDedicationMessage.classList.toggle('is-empty', !message);
@@ -731,7 +733,7 @@ function updateGiftDedicationProgress(progress) {
   reveal(dom.giftDedicationTo, (grow - 0.13) / 0.22, 12);
   reveal(dom.giftDedicationTitle, (grow - 0.24) / 0.26, 16);
   reveal(dom.giftDedicationMessage, (grow - 0.46) / 0.30, 16);
-  reveal(dom.giftDedicationFrom, (grow - 0.68) / 0.22, 12);
+  reveal(dom.giftDedicationFrom, (grow - 0.74) / 0.22, 12);
 }
 
 function syncGiftForm() {
@@ -794,6 +796,40 @@ function giftFormMeta() {
   };
 }
 
+/**
+ * Every gift must carry its name, recipient, sender and blessing, because the
+ * receiver's opening writes all four out in the Merry Christmas typeface.
+ * Validate before either the offline file or the online link is created.
+ */
+function validateGiftMeta(meta, surface = 'export', { focus = true } = {}) {
+  const checks = [
+    [meta.title, '礼物名字', dom.giftName],
+    [meta.to, '给谁（收礼物的人）', dom.giftTo],
+    [meta.from, '你的名字（送礼物的人）', dom.giftFrom],
+    [meta.message, '写一句祝福', dom.giftMessage],
+  ];
+  const missing = checks.filter(([value]) => !String(value || '').trim());
+  if (missing.length === 0) {
+    if (surface === 'cloud') {
+      state.cloudMessage = '';
+      updateCloudUi();
+    } else {
+      dom.giftExportStatus.textContent = '';
+    }
+    return true;
+  }
+  const message = `送礼前请先写好：${missing.map(([, label]) => label).join('、')}。`;
+  if (surface === 'cloud') {
+    state.cloudMessage = message;
+    updateCloudUi();
+  } else {
+    dom.giftExportStatus.textContent = message;
+  }
+  showToast(message, 4200);
+  if (focus && missing[0][2]) missing[0][2].focus({ preventScroll: false });
+  return false;
+}
+
 async function exportGift() {
   if (state.giftBusy) return;
   if (state.photos.length === 0) {
@@ -801,6 +837,10 @@ async function exportGift() {
     return;
   }
   const meta = state.giftOpen ? giftFormMeta() : (state.giftMeta || { title: '星夜礼物' });
+  if (!validateGiftMeta(meta, 'export')) return;
+  state.giftMeta = meta;
+  writeStoredGiftMeta(meta);
+  renderGiftNote();
   setGiftBusy(true, '正在把照片、视频和祝福装进礼物…');
   try {
     const videoBytes = new Map();
@@ -1057,6 +1097,10 @@ async function handleCloudCreate() {
     return;
   }
   const meta = state.giftOpen ? giftFormMeta() : (state.giftMeta || { title: '星夜礼物' });
+  if (!validateGiftMeta(meta, 'cloud')) return;
+  state.giftMeta = meta;
+  writeStoredGiftMeta(meta);
+  renderGiftNote();
   setGiftBusy(true);
   state.cloudBusy = true;
   state.cloudMessage = '正在准备礼物链接…';

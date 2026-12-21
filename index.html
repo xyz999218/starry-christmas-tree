@@ -472,25 +472,26 @@
             <section class="gift-send">
               <h3>包成一份礼物</h3>
               <p>照片、视频、树上的位置和每一句祝福都会装进一个文件。你不需要让电脑一直开着；对方收下后，看到的就是你装扮好的这棵树，也能继续挂自己的照片和视频。</p>
+              <p class="gift-fields-note">先写好礼物名字、给谁、你的名字和祝福，再保存文件或生成链接——对方打开时会看到这些字。</p>
               <div class="gift-fields">
-                <label>礼物名字
-                  <input id="gift-name" type="text" maxlength="40" placeholder="星夜礼物" autocomplete="off" />
+                <label>礼物名字 <em class="gift-required">*</em>
+                  <input id="gift-name" type="text" maxlength="40" placeholder="例如：雪夜的歌" autocomplete="off" required aria-required="true" />
                 </label>
-                <label>给谁
-                  <input id="gift-to" type="text" maxlength="24" placeholder="收礼物的人" autocomplete="off" />
+                <label>给谁 <em class="gift-required">*</em>
+                  <input id="gift-to" type="text" maxlength="24" placeholder="收礼物的人" autocomplete="off" required aria-required="true" />
                 </label>
-                <label>你的名字
-                  <input id="gift-from" type="text" maxlength="24" placeholder="送礼物的人" autocomplete="off" />
+                <label>你的名字 <em class="gift-required">*</em>
+                  <input id="gift-from" type="text" maxlength="24" placeholder="送礼物的人" autocomplete="off" required aria-required="true" />
                 </label>
-                <label class="gift-message-label">写一句祝福
-                  <textarea id="gift-message" rows="2" maxlength="180" placeholder="圣诞快乐，愿每一颗星都替你记得。"></textarea>
+                <label class="gift-message-label">写一句祝福 <em class="gift-required">*</em>
+                  <textarea id="gift-message" rows="2" maxlength="180" placeholder="圣诞快乐，愿每一颗星都替你记得。" required aria-required="true"></textarea>
                 </label>
               </div>
               <button id="gift-export" class="btn btn-warm" type="button">保存礼物文件</button>
               <p id="gift-export-status" class="gift-status" role="status"></p>
               <div class="gift-cloud">
                 <h4>或者，发一条礼物链接</h4>
-                <p>把当前这棵树打包成一条网址。对方复制链接、在浏览器里打开就能看到，也能用手势逛；对方还可以继续添加自己的照片和视频，再点「重新生成并复制礼物链接」把更新后的树发回来。每一条链接是生成时的一份快照；照片和视频由第三方匿名文件托管保存，不保证永久可用，请只发给信任的人。</p>
+                <p>请先在上方填好礼物名字、给谁、你的名字和祝福，再点生成链接——收件人打开时会先看到写给他/她的开场，再进入这棵树。对方还可以继续添加自己的照片和视频，再点「重新生成并复制礼物链接」把更新后的树发回来。每一条链接是生成时的一份快照；照片和视频由第三方匿名文件托管保存，不保证永久可用，请只发给信任的人。</p>
                 <div class="gift-cloud-actions">
                   <button id="gift-cloud-create" class="btn btn-light" type="button">生成在线礼物链接</button>
                   <button id="gift-cloud-new" class="btn btn-ghost small is-hidden" type="button">另存一条新链接</button>
