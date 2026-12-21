@@ -3221,7 +3221,11 @@ body:not(.tree-show-active) .gift-dedication {
 }
 
 .camera-panel.is-preview-hidden[data-state="live"] {
-  display: none !important;
+  /* Visually remove the preview but keep the panel in the render tree: some
+     browsers pause or blank a <video> whose ancestor is display:none, which
+     would starve the capture canvas and break gesture recognition. */
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 
 .camera-preview-restore {
