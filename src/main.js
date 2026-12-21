@@ -50,6 +50,12 @@ const $ = (selector) => document.querySelector(selector);
 const dom = {
   stage: $('#stage'),
   boot: $('#boot'),
+  musicGate: $('#music-gate'),
+  musicGateTitle: $('#music-gate-title'),
+  musicGateText: $('#music-gate-text'),
+  musicGateStart: $('#music-gate-start'),
+  musicGateSkip: $('#music-gate-skip'),
+  musicGateStatus: $('#music-gate-status'),
   skipTreeShow: $('#skip-tree-show'),
   merryChristmas: $('#merry-christmas'),
   giftDedication: $('#gift-dedication'),
@@ -156,6 +162,15 @@ const state = {
   entranceOpen: true,
   treeShowActive: false,
   autoEnterAfterTreeShow: false,
+  audioGateOpen: false,
+  gateBusy: false,
+  initialExperienceStarted: false,
+  pendingSharedGiftShow: false,
+  linkHydrating: false,
+  bootGiftLink: false,
+  bootLinkPromise: null,
+  resolveBootLink: null,
+  bootLinkFailed: false,
   treeTheme: 'silver',
   themeOpen: false,
   cameraPhase: 'idle',
@@ -478,6 +493,7 @@ function handleMusicError() {
 }
 
 function unlockMusicFromGesture() {
+  if (state.audioGateOpen) return;
   if (state.musicEnabled) startMusicIfEnabled({ force: true }).catch(() => {});
 }
 
@@ -1187,15 +1203,28 @@ async function hydrateCloudFromUrl({ fromBootLink = false } = {}) {
     applyCloudUrl(code);
     state.cloudMessage = '礼物链接已打开。想继续添加就点「添加回忆」；加完后点礼物图标，再「重新生成并复制礼物链接」发出去。';
     updateCloudUi();
-    const sharedShow = fromBootLink ? startSharedGiftShow() : false;
+    let sharedShow = false;
+    if (fromBootLink) {
+      if (state.initialExperienceStarted) {
+        sharedShow = startSharedGiftShow();
+      } else {
+        // Keep the gift fully loaded but wait behind the music gate: the
+        // personalized opening must begin with Jingle Bells, never before it.
+        state.pendingSharedGiftShow = true;
+        updateMusicGateCopy();
+        sharedShow = true;
+      }
+    }
     if (!sharedShow) {
       if (state.entranceOpen) dismissEntrance();
       showToast('礼物链接已打开，可以继续添加照片或视频', 4400);
     }
     return true;
   } catch (error) {
+    if (fromBootLink) state.bootLinkFailed = true;
     state.cloudMessage = error?.message || '这份礼物链接打不开';
     updateCloudUi();
+    if (fromBootLink) updateMusicGateCopy();
     showToast(`礼物链接打不开：${state.cloudMessage}`, 5600);
     return false;
   }
@@ -1331,9 +1360,158 @@ function startSharedGiftShow() {
   dom.skipTreeShow.setAttribute('aria-hidden', 'false');
   if (dom.boot) {
     dom.boot.classList.add('is-done');
-    window.setTimeout(() => { dom.boot.hidden = true; }, 900);
+    dom.boot.hidden = true;
   }
   return true;
+}
+
+function hideBootOverlayNow() {
+  if (!dom.boot) return;
+  dom.boot.classList.add('is-done');
+  dom.boot.hidden = true;
+}
+
+function updateMusicGateCopy() {
+  if (!dom.musicGateTitle) return;
+  if (state.bootGiftLink) {
+    const to = (state.giftMeta?.to || '').trim();
+    const title = (state.giftMeta?.title || '').trim();
+    dom.musicGateTitle.textContent = to ? `给${to}的星夜礼物` : '有人送你一棵星夜圣诞树';
+    if (state.bootLinkFailed) {
+      dom.musicGateText.textContent = '这份礼物链接暂时没能打开；点一下仍可以开启音乐、看普通的星夜开场。';
+    } else if (state.linkHydrating) {
+      dom.musicGateText.textContent = '正在准备礼物…点一下开启音乐，专属开场马上开始。';
+    } else {
+      dom.musicGateText.textContent = `${title ? `「${title}」` : '专属礼物'}已经准备好——轻触开启 Jingle Bells，看它慢慢亮起来。`;
+    }
+    dom.musicGateStart.textContent = state.linkHydrating
+      ? '♪ 开启音乐 · 正在准备礼物…'
+      : (state.bootLinkFailed ? '♪ 开启音乐 · 开始看树' : '♪ 开启音乐 · 打开礼物');
+  } else {
+    dom.musicGateTitle.textContent = '轻触，开启音乐与星夜';
+    dom.musicGateText.textContent = '浏览器需要先轻触一下，才能让 Jingle Bells 在树亮起时响起。';
+    dom.musicGateStart.textContent = '♪ 开启音乐 · 开始看树';
+  }
+}
+
+function showMusicGate() {
+  state.audioGateOpen = true;
+  state.gateBusy = false;
+  document.body.classList.add('audio-gate-open');
+  hideBootOverlayNow();
+  dom.musicGate?.classList.remove('is-hidden');
+  dom.musicGate?.setAttribute('aria-hidden', 'false');
+  dom.skipTreeShow?.setAttribute('aria-hidden', 'true');
+  if (dom.musicGateStatus) {
+    dom.musicGateStatus.textContent = '';
+    dom.musicGateStatus.classList.remove('is-error');
+  }
+  if (dom.musicGateStart) {
+    dom.musicGateStart.disabled = false;
+    dom.musicGateStart.classList.remove('is-busy');
+  }
+  updateMusicGateCopy();
+  window.requestAnimationFrame(() => {
+    if (state.audioGateOpen) dom.musicGateStart?.focus({ preventScroll: true });
+  });
+}
+
+function hideMusicGate() {
+  state.audioGateOpen = false;
+  document.body.classList.remove('audio-gate-open');
+  dom.musicGate?.classList.add('is-hidden');
+  dom.musicGate?.setAttribute('aria-hidden', 'true');
+  if (dom.musicGateStatus) {
+    dom.musicGateStatus.textContent = '';
+    dom.musicGateStatus.classList.remove('is-error');
+  }
+}
+
+function startInitialExperience() {
+  if (state.initialExperienceStarted) return false;
+  state.initialExperienceStarted = true;
+  hideMusicGate();
+  hideBootOverlayNow();
+  if (state.pendingSharedGiftShow) {
+    state.pendingSharedGiftShow = false;
+    if (startSharedGiftShow()) return true;
+  }
+  if (state.treeTheme === 'silver' && !prefersReducedMotion()) {
+    state.treeShowActive = true;
+    dom.entrance.hidden = false;
+    dom.entrance.classList.remove('is-closed');
+    dom.entrance.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('entrance-open', 'tree-show-active');
+    dom.merryChristmas.classList.remove('is-visible');
+    stage.startTreeShow();
+    renderGiftDedication();
+    dom.skipTreeShow.setAttribute('aria-hidden', 'false');
+  } else {
+    if (state.treeTheme === 'silver') stage.finishTreeShow();
+    else stage.setTreeShowActive(false);
+    state.treeShowActive = false;
+    document.body.classList.remove('tree-show-active');
+    dom.merryChristmas.classList.add('is-visible');
+    updateGiftDedicationProgress(1);
+  }
+  updateThemeUi();
+  return true;
+}
+
+async function handleMusicGateStart() {
+  if (state.gateBusy) return;
+  if (!state.musicEnabled) {
+    startInitialExperience();
+    return;
+  }
+  state.gateBusy = true;
+  dom.musicGateStart.disabled = true;
+  dom.musicGateStart.classList.add('is-busy');
+  dom.musicGateStatus.classList.remove('is-error');
+  dom.musicGateStatus.textContent = '正在开启音乐…';
+  const started = await startMusicIfEnabled({ force: true }).catch(() => false);
+  if (!started) {
+    state.gateBusy = false;
+    dom.musicGateStart.disabled = false;
+    dom.musicGateStart.classList.remove('is-busy');
+    dom.musicGateStatus.classList.add('is-error');
+    dom.musicGateStatus.textContent = '音乐暂时没有开始，请再轻触一次。';
+    return;
+  }
+  if (state.bootLinkPromise) {
+    dom.musicGateStatus.textContent = '音乐已开启，正在准备专属礼物…';
+    await state.bootLinkPromise.catch(() => {});
+  }
+  state.gateBusy = false;
+  dom.musicGateStart.disabled = false;
+  dom.musicGateStart.classList.remove('is-busy');
+  startInitialExperience();
+}
+
+async function handleMusicGateSkip() {
+  if (state.gateBusy) return;
+  state.gateBusy = true;
+  state.musicEnabled = false;
+  saveMusicPreference();
+  updateMusicUi();
+  if (state.bootLinkPromise) {
+    dom.musicGateStatus.textContent = '正在准备礼物…';
+    await state.bootLinkPromise.catch(() => {});
+  }
+  state.gateBusy = false;
+  startInitialExperience();
+}
+
+async function bootExperience() {
+  if (state.musicEnabled) {
+    const started = await startMusicIfEnabled().catch(() => false);
+    if (!started && state.musicEnabled) {
+      showMusicGate();
+      return;
+    }
+  }
+  if (state.bootLinkPromise) await state.bootLinkPromise.catch(() => {});
+  startInitialExperience();
 }
 
 function isCameraBusy() {
@@ -2458,6 +2636,8 @@ function setupEventListeners() {
   dom.bgMusic?.addEventListener('error', handleMusicError);
   document.addEventListener('pointerdown', unlockMusicFromGesture, { passive: true });
   document.addEventListener('keydown', unlockMusicFromGesture);
+  dom.musicGateStart.addEventListener('click', handleMusicGateStart);
+  dom.musicGateSkip.addEventListener('click', handleMusicGateSkip);
 
   dom.btnFullscreen.addEventListener('click', toggleFullscreen);
   document.addEventListener('fullscreenchange', () => {
@@ -2508,6 +2688,7 @@ function setupEventListeners() {
 }
 
 function handleGlobalKeydown(event) {
+  if (state.audioGateOpen) return;
   if (state.treeShowActive) {
     if (event.key === 'Escape' || event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
@@ -2785,6 +2966,11 @@ async function init() {
   updateMusicUi();
   await loadInitialPhotos();
   const linkCodeAtBoot = readLinkCodeFromHash();
+  state.bootGiftLink = Boolean(linkCodeAtBoot);
+  state.linkHydrating = state.bootGiftLink;
+  state.bootLinkPromise = state.bootGiftLink
+    ? new Promise((resolve) => { state.resolveBootLink = resolve; })
+    : null;
   state.giftMeta = readStoredGiftMeta();
   state.cloud = null;
   // Keep the station count chosen by the empty/saved-photo loader; the Stage
@@ -2800,19 +2986,15 @@ async function init() {
   });
   const initialQuality = pickInitialRenderQuality();
   if (initialQuality > 0) setRenderQuality(initialQuality);
-  const prefersReducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-  if (state.treeTheme !== 'silver' || prefersReducedMotion) {
-    if (state.treeTheme === 'silver') stage.finishTreeShow();
-    else stage.setTreeShowActive(false);
-    dom.merryChristmas?.classList.add('is-visible');
-  } else {
-    state.treeShowActive = true;
-    document.body.classList.add('tree-show-active');
-    // The neon tree starts in its short pre-roll (showTime < 0) so the first
-    // floating-star beat becomes visible as the boot veil fades away.
-    stage.setTreeShowActive(true);
-    dom.skipTreeShow?.setAttribute('aria-hidden', 'false');
-  }
+  // Hold the tree steady behind the boot / music gate. The opening (and its
+  // gift dedication and photo hanging) starts only once Jingle Bells has
+  // actually been unlocked, so the tree is never shown in silence.
+  const wantsInitialOpening = state.treeTheme === 'silver' && !prefersReducedMotion();
+  if (state.treeTheme === 'silver') stage.finishTreeShow();
+  else stage.setTreeShowActive(false);
+  state.treeShowActive = false;
+  document.body.classList.remove('tree-show-active');
+  dom.merryChristmas?.classList.toggle('is-visible', !wantsInitialOpening);
 
   camera = new CameraGestureController({
     video: dom.camVideo,
@@ -2847,24 +3029,11 @@ async function init() {
   updateZoomUi(stage.targetScale);
   setStageInteractionEnabled();
   startRenderLoop();
-  // The audio element tries to play as soon as the page has initialised. Browsers
-  // that require a user gesture still allow it on the first click/tap/keypress
-  // (including the skip button, style chooser or the first entrance button).
-  startMusicIfEnabled().catch(() => {});
   // Load and warm the hand model off the main thread while the visitor is
   // still looking at the entrance scene. Clicking "开启手势" then opens
   // quickly instead of only starting an ~18 MB download at that moment.
   window.setTimeout(() => camera?.prewarm(), 900);
   updateCloudUi();
-
-  window.requestAnimationFrame(() => {
-    window.requestAnimationFrame(() => {
-      dom.boot.classList.add('is-done');
-      window.setTimeout(() => {
-        dom.boot.hidden = true;
-      }, 900);
-    });
-  });
 
   if (state.debug) {
     window.__xmas = {
@@ -2901,13 +3070,23 @@ async function init() {
       panLightboxByNormalized,
       handleGestureFrame,
       handlePhotoMove,
+      startInitialExperience,
+      bootExperience,
+      handleMusicGateStart,
+      showMusicGate,
     };
   }
-  if (linkCodeAtBoot) {
+  if (state.bootGiftLink) {
     window.setTimeout(() => {
-      hydrateCloudFromUrl({ fromBootLink: true }).catch(() => {});
+      hydrateCloudFromUrl({ fromBootLink: true }).catch(() => {}).finally(() => {
+        state.linkHydrating = false;
+        state.resolveBootLink?.();
+        state.resolveBootLink = null;
+        updateMusicGateCopy();
+      });
     }, 80);
   }
+  bootExperience().catch(() => {});
 }
 
 init().catch(handleFatal);

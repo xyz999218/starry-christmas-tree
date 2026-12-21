@@ -3280,6 +3280,124 @@ body:not(.tree-show-active) .gift-dedication {
   }
 }
 
+/* Some browsers refuse to start audio until the visitor taps. This gate is
+   shown only when that happens: the tree opening does not start until the
+   music has actually been unlocked, so the tree is never shown silently. */
+.music-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 320;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 50% 38%, rgba(20, 45, 88, 0.96) 0%, #050b1c 47%, #02040c 100%);
+}
+
+.music-gate.is-hidden {
+  display: none;
+}
+
+.music-gate-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: min(92vw, 480px);
+  padding: 36px 32px 28px;
+  border: 1px solid rgba(255, 221, 163, 0.24);
+  border-radius: 26px;
+  background: linear-gradient(155deg, rgba(20, 35, 63, 0.92), rgba(5, 11, 25, 0.94));
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  text-align: center;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.music-gate-note {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border: 1px solid rgba(255, 223, 166, 0.32);
+  border-radius: 50%;
+  background: rgba(255, 214, 145, 0.08);
+  color: #ffe0a6;
+  font-size: 28px;
+  line-height: 1;
+  box-shadow: 0 0 34px rgba(255, 203, 120, 0.16);
+}
+
+.music-gate-card .eyebrow {
+  justify-content: center;
+  margin: 0;
+}
+
+.music-gate-card h2 {
+  margin: 0;
+  color: #fff6e6;
+  font-size: clamp(25px, 3vw, 34px);
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  line-height: 1.35;
+}
+
+.music-gate-text {
+  max-width: 400px;
+  margin: 0;
+  color: rgba(230, 239, 255, 0.76);
+  font-size: 14px;
+  line-height: 1.75;
+  text-wrap: balance;
+}
+
+.music-gate-card #music-gate-start {
+  min-width: 250px;
+  margin-top: 6px;
+  padding: 15px 26px;
+  font-size: 15px;
+}
+
+.music-gate-skip {
+  padding: 3px 8px;
+  border: 0;
+  background: none;
+  color: rgba(227, 237, 255, 0.54);
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.music-gate-skip:hover {
+  color: rgba(255, 232, 198, 0.9);
+}
+
+.music-gate-status {
+  min-height: 1.4em;
+  margin: 0;
+  color: #ffdca0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.music-gate-status.is-error {
+  color: #ffb7a8;
+}
+
+@media (max-width: 680px) {
+  .music-gate-card {
+    padding: 28px 20px 24px;
+    border-radius: 22px;
+  }
+
+  .music-gate-card #music-gate-start {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
 @media (max-width: 380px) {
   .brand-text strong {
     font-size: 16px;

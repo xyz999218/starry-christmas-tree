@@ -37,6 +37,18 @@
         <small>Loading the starry night</small>
       </div>
 
+      <div id="music-gate" class="music-gate is-hidden" role="dialog" aria-modal="true" aria-labelledby="music-gate-title" aria-describedby="music-gate-text" aria-hidden="true">
+        <div class="music-gate-card">
+          <span class="music-gate-note" aria-hidden="true">♪</span>
+          <p class="eyebrow"><span></span> 星夜圣诞树 · 音乐开场</p>
+          <h2 id="music-gate-title">轻触，开启音乐与星夜</h2>
+          <p id="music-gate-text" class="music-gate-text">浏览器需要你先点一下，才能让 Jingle Bells 在树亮起时响起。</p>
+          <button id="music-gate-start" class="btn btn-primary big" type="button">♪ 开启音乐 · 开始看树</button>
+          <button id="music-gate-skip" class="music-gate-skip" type="button">先不放音乐，直接看树</button>
+          <p id="music-gate-status" class="music-gate-status" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+
       <header class="topbar">
         <div class="brand" aria-label="星夜圣诞树">
           <span class="brand-mark" aria-hidden="true">
