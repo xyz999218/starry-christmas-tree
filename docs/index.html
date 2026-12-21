@@ -9,8 +9,8 @@
       content="星夜圣诞树：一棵由星光组成的圣诞树。把照片和视频藏进星星里，用手势转动星夜、调整圣诞树的大小。"
     />
     <title>星夜圣诞树 · 把回忆藏进星海</title>
-    <script type="module" crossorigin src="./assets/index-CsfhkU-A.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-C6k1ewhD.css">
+    <script type="module" crossorigin src="./assets/index-dvinkUnE.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BSntB6YI.css">
   </head>
   <body class="entrance-open">
     <div id="app">
@@ -217,6 +217,7 @@
             <video id="cam-video" muted playsinline></video>
             <canvas id="cam-canvas"></canvas>
             <span class="cam-scan" aria-hidden="true"></span>
+            <button id="hide-camera-preview" class="cam-preview-close" type="button" title="关闭画面预览（不影响手势识别）" aria-label="关闭摄像头画面预览，不影响手势识别">×</button>
           </div>
           <div class="cam-legend">
             <div class="legend-item">
@@ -247,6 +248,13 @@
           </div>
         </div>
       </aside>
+
+      <button id="show-camera-preview" class="camera-preview-restore" type="button" title="显示摄像头画面（手势识别继续）" aria-label="显示摄像头画面" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.2l1-1.6h6.6l1 1.6h1.2A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z" />
+          <circle cx="12" cy="12.5" r="3.2" />
+        </svg>
+      </button>
 
       <div id="gesture-selection" class="gesture-selection is-hidden" role="status" aria-live="polite">
         <span class="gs-dot" aria-hidden="true"></span>

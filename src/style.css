@@ -3189,6 +3189,93 @@ body:not(.tree-show-active) .gift-dedication {
   font-weight: 700;
 }
 
+/* Live camera preview can be hidden without touching the stream or gesture
+   recognition. Hiding the preview leaves only a small round "show preview"
+   button in the corner. */
+.cam-preview-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
+  background: rgba(4, 8, 18, 0.66);
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+  pointer-events: auto;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.cam-preview-close:hover {
+  background: rgba(20, 32, 54, 0.85);
+  color: #fff;
+}
+
+.camera-panel.is-preview-hidden[data-state="live"] {
+  display: none !important;
+}
+
+.camera-preview-restore {
+  position: absolute;
+  right: 26px;
+  bottom: 24px;
+  z-index: 55;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 50%;
+  background: rgba(8, 14, 28, 0.64);
+  color: rgba(230, 240, 255, 0.82);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition: opacity 0.25s ease, visibility 0.25s ease, background 0.2s ease, color 0.2s ease;
+}
+
+.camera-preview-restore.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.camera-preview-restore:hover {
+  background: rgba(22, 36, 62, 0.82);
+  color: #fff;
+}
+
+@media (max-width: 680px) {
+  .cam-preview-close {
+    top: 6px;
+    right: 6px;
+    width: 26px;
+    height: 26px;
+    font-size: 18px;
+  }
+
+  .camera-preview-restore {
+    right: 12px;
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    width: 40px;
+    height: 40px;
+  }
+}
+
 @media (max-width: 380px) {
   .brand-text strong {
     font-size: 16px;

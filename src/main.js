@@ -95,6 +95,8 @@ const dom = {
   cameraErrorText: $('#camera-error-text'),
   startCamera: $('#start-camera'),
   stopCamera: $('#stop-camera'),
+  hideCameraPreview: $('#hide-camera-preview'),
+  showCameraPreview: $('#show-camera-preview'),
   retryCamera: $('#retry-camera'),
   dismissCameraError: $('#dismiss-camera-error'),
   gestureSelection: $('#gesture-selection'),
@@ -158,6 +160,7 @@ const state = {
   themeOpen: false,
   cameraPhase: 'idle',
   cameraError: null,
+  cameraPreviewHidden: true,
   lightboxPhotoId: null,
   lightboxReturnFocus: null,
   lightboxVideoToken: 0,
@@ -1387,6 +1390,48 @@ function updateCameraToggleUi(phase = state.cameraPhase) {
     : '开启摄像头';
 }
 
+const CAMERA_PREVIEW_PREF_KEY = 'starry-night-camera-preview-v1';
+
+function readCameraPreviewHidden() {
+  try {
+    return window.localStorage.getItem(CAMERA_PREVIEW_PREF_KEY) !== 'shown';
+  } catch {
+    return true;
+  }
+}
+
+function saveCameraPreviewHidden() {
+  try {
+    window.localStorage.setItem(CAMERA_PREVIEW_PREF_KEY, state.cameraPreviewHidden ? 'hidden' : 'shown');
+  } catch {
+    // Private mode may reject localStorage; the preview switch still works for this visit.
+  }
+}
+
+function updateCameraPreviewUi() {
+  const hidden = Boolean(state.cameraPreviewHidden);
+  dom.cameraPanel?.classList.toggle('is-preview-hidden', hidden);
+  const canRestore = state.cameraPhase === 'active' && hidden;
+  dom.showCameraPreview?.classList.toggle('is-visible', canRestore);
+  dom.showCameraPreview?.setAttribute('aria-hidden', String(!canRestore));
+}
+
+function hideCameraPreview() {
+  if (state.cameraPhase !== 'active') return;
+  state.cameraPreviewHidden = true;
+  saveCameraPreviewHidden();
+  updateCameraPreviewUi();
+  showToast('画面预览已关闭 · 手势识别仍在继续', 2600);
+}
+
+function showCameraPreview() {
+  if (state.cameraPhase !== 'active') return;
+  state.cameraPreviewHidden = false;
+  saveCameraPreviewHidden();
+  updateCameraPreviewUi();
+  showToast('已显示摄像头画面 · 手势继续识别', 2400);
+}
+
 function stopCameraFromUi() {
   if (!camera) return;
   const wasOpening = isCameraBusy();
@@ -1572,6 +1617,7 @@ function setGestureStatus(gesture) {
 function handleCameraPhase(phase, error) {
   state.cameraPhase = phase;
   updateCameraToggleUi(phase);
+  updateCameraPreviewUi();
   if (phase === 'requesting') {
     setGestureBackground(false);
     showCameraPanel('loading', {
@@ -2334,6 +2380,8 @@ function setupEventListeners() {
   dom.stopCamera.addEventListener('click', stopCameraFromUi);
   dom.gestureSelectionStop.addEventListener('click', stopCameraFromUi);
   dom.btnCamera.addEventListener('click', toggleCameraFromUi);
+  dom.hideCameraPreview.addEventListener('click', hideCameraPreview);
+  dom.showCameraPreview.addEventListener('click', showCameraPreview);
   dom.dismissCameraError.addEventListener('click', () => {
     state.cameraPhase = 'idle';
     state.cameraError = null;
@@ -2733,6 +2781,7 @@ function startRenderLoop() {
 async function init() {
   state.musicEnabled = readMusicPreference();
   state.treeTheme = readTreeThemePreference();
+  state.cameraPreviewHidden = readCameraPreviewHidden();
   updateMusicUi();
   await loadInitialPhotos();
   const linkCodeAtBoot = readLinkCodeFromHash();
@@ -2779,6 +2828,7 @@ async function init() {
   });
   camera.setPreviewEnabled(false);
   updateCameraToggleUi('idle');
+  updateCameraPreviewUi();
   updateThemeUi();
   renderGiftDedication();
 
