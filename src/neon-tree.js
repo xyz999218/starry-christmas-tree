@@ -614,11 +614,11 @@ export class ChristmasTree {
     const specs = [];
     const angleOffset = random() * TAU;
     const ballColors = [
-      { name: 'red', color: '#a81126', emissive: '#ff203b' },
-      { name: 'green', color: '#07593d', emissive: '#17f2a4' },
-      { name: 'gold', color: '#bd8225', emissive: '#ffc04d' },
+      { name: 'red', color: '#8f1e2e', emissive: '#d34a5b' },
+      { name: 'green', color: '#0c5748', emissive: '#2fa987' },
+      { name: 'gold', color: '#a97b3e', emissive: '#dfa856' },
     ];
-    const ballCounts = [18, 17, 17];
+    const ballCounts = [16, 15, 15];
     for (let c = 0; c < 3; c += 1) {
       for (let i = 0; i < ballCounts[c]; i += 1) {
         const y = 1.9 + Math.pow(random(), 0.82) * (TREE_TOP_Y - 2.25);
@@ -627,18 +627,18 @@ export class ChristmasTree {
         specs.push({
           kind: 'ball', colorSpec: ballColors[c],
           x: Math.cos(angle) * radius, y, z: Math.sin(angle) * radius,
-          size: (c === 2 ? 0.060 : 0.066) + random() * 0.043, phase: random() * TAU,
+          size: (c === 2 ? 0.054 : 0.059) + random() * 0.036, phase: random() * TAU,
         });
       }
     }
-    for (let i = 0; i < 24; i += 1) {
+    for (let i = 0; i < 22; i += 1) {
       const y = 1.85 + Math.pow(random(), 0.86) * (TREE_TOP_Y - 2.2);
       const angle = angleOffset + random() * TAU;
       const radius = treeRadiusAt(y) * 1.07 + 0.06;
       specs.push({
         kind: 'snowflake',
         x: Math.cos(angle) * radius, y, z: Math.sin(angle) * radius,
-        size: 0.22 + random() * 0.14, phase: random() * TAU,
+        size: 0.20 + random() * 0.12, phase: random() * TAU,
         spin: (random() - 0.5) * 0.55,
       });
     }
@@ -906,9 +906,9 @@ export class ChristmasTree {
     // Coloured light washes (red / green / gold), awakened with the baubles
     // ------------------------------------------------------------------
     this.partyLights = [
-      new THREE.PointLight('#ff586b', 0, 17, 2),
-      new THREE.PointLight('#3effb3', 0, 17, 2),
-      new THREE.PointLight('#ffd178', 0, 17, 2),
+      new THREE.PointLight('#ffc38d', 0, 17, 2),
+      new THREE.PointLight('#ff9fa9', 0, 17, 2),
+      new THREE.PointLight('#8fd8ff', 0, 17, 2),
     ];
     this.partyLights[0].position.set(-4.1, 4.2, 4.2);
     this.partyLights[1].position.set(4.3, 5.2, 3.4);
@@ -1089,7 +1089,7 @@ export class ChristmasTree {
       if (o.kind === 'ball') {
         o.mesh.scale.setScalar(Math.max(0.0001, o.baseSize * grow * (0.9 + 0.12 * pulse)));
         o.mesh.rotation.y += dt * o.spin;
-        o.material.emissiveIntensity = (0.16 + 0.43 * local) * pulse * o.emissive;
+        o.material.emissiveIntensity = (0.10 + 0.27 * local) * pulse * o.emissive;
       } else {
         o.mesh.scale.setScalar(Math.max(0.0001, o.baseSize * grow * (0.88 + 0.14 * pulse)));
         o.material.opacity = local * (0.56 + 0.44 * pulse);
@@ -1099,9 +1099,9 @@ export class ChristmasTree {
 
     // Once the tree has formed, the coloured washes breathe around it.
     const lightOn = smoothstep(5.8, 7.4, st);
-    this.partyLights[0].intensity = lightOn * (8.5 + Math.sin(time * 1.3) * 3.0);
-    this.partyLights[1].intensity = lightOn * (7.2 + Math.sin(time * 1.05 + 1.6) * 2.5);
-    this.partyLights[2].intensity = lightOn * (7.0 + Math.sin(time * 1.5 + 4.2) * 2.4);
+    this.partyLights[0].intensity = lightOn * (5.8 + Math.sin(time * 1.3) * 1.9);
+    this.partyLights[1].intensity = lightOn * (4.2 + Math.sin(time * 1.05 + 1.6) * 1.5);
+    this.partyLights[2].intensity = lightOn * (4.6 + Math.sin(time * 1.5 + 4.2) * 1.6);
 
     // Keep the update closure honest for debugging: `settled` also marks the
     // transition into the steady twinkle state without changing its scale.

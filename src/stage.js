@@ -3,7 +3,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ChristmasTree } from './neon-tree.js';
+import { ChristmasTree as SilverChristmasTree } from './neon-tree.js';
+import { ChristmasTree as ClassicChristmasTree } from './christmas-tree.js';
 import { PhotoOrnaments } from './photo-ornaments.js';
 import { PhotoMeteorFX } from './meteor-fx.js';
 import { createEnvironment } from './sky.js';
@@ -34,7 +35,7 @@ function pointerDistance(a, b) {
 }
 
 export class Stage {
-  constructor(container, { onStationChange, onPhotoClick, onPhotoMove, onZoomChange } = {}) {
+  constructor(container, { theme = 'silver', onStationChange, onPhotoClick, onPhotoMove, onZoomChange } = {}) {
     this.container = container;
     this.onStationChange = onStationChange || (() => {});
     this.onPhotoClick = onPhotoClick || (() => {});
@@ -60,6 +61,8 @@ export class Stage {
     this.pixelRatio = 1;
     this.quality = 0;
     this.treeShowActive = false;
+    this.treeTheme = theme === 'classic' ? 'classic' : 'silver';
+    this._treeCache = new Map();
     this._lastDrawAt = 0;
     this.time = 0;
     this.reducedMotion = typeof window !== 'undefined' && window.matchMedia
@@ -225,7 +228,7 @@ export class Stage {
     this.scene.add(moonPool);
 
     // ---- The tree and its photo ornaments ----------------------------------
-    this.tree = new ChristmasTree();
+    this.tree = this._createTree(this.treeTheme);
     this.scene.add(this.tree.root);
     this.holidayLife = addHolidayLife(this.scene);
     this.ornaments = new PhotoOrnaments({
@@ -948,6 +951,47 @@ export class Stage {
 
   getTreeShowProgress() {
     return this.tree.getShowProgress?.() ?? 1;
+  }
+
+  _createTree(theme) {
+    if (this._treeCache.has(theme)) return this._treeCache.get(theme);
+    const tree = theme === 'classic' ? new ClassicChristmasTree() : new SilverChristmasTree();
+    this._treeCache.set(theme, tree);
+    return tree;
+  }
+
+  /**
+   * Swap the visible tree while keeping the same photo ornaments, screen
+   * projection, gestures and placement surface. Both models are built lazily
+   * and cached so the visitor can flip between "银白流光" and "星夜暖金"
+   * without waiting for a full rebuild or losing any uploaded memories.
+   */
+  setTreeTheme(nextTheme) {
+    const next = nextTheme === 'classic' ? 'classic' : 'silver';
+    if (next === this.treeTheme) return false;
+    const oldTree = this.tree;
+    const newTree = this._createTree(next);
+    newTree.root.position.y = oldTree.root.position.y;
+    newTree.rotationGroup.rotation.y = this.currentRotation;
+    if (this.ornaments?.group) {
+      this.ornaments.group.removeFromParent();
+      newTree.rotationGroup.add(this.ornaments.group);
+    }
+    this.scene.remove(oldTree.root);
+    this.scene.add(newTree.root);
+    this.tree = newTree;
+    this.treeTheme = next;
+    // A manual theme switch always shows the steady state. The main UI may
+    // call startTreeShow() immediately after this to replay the opening.
+    newTree.finishShow?.();
+    this.setTreeShowActive(false);
+    newTree.setViewport?.(this.height, this.camera.fov, this.pixelRatio);
+    newTree.setQuality?.(this.quality);
+    return true;
+  }
+
+  getTreeTheme() {
+    return this.treeTheme;
   }
 
   render(nowMs = performance.now()) {

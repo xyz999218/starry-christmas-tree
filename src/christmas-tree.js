@@ -79,14 +79,14 @@ const DUST_FRAGMENT = /* glsl */ `
 `;
 
 const LIGHT_COLORS = [
-  '#ffd166',
-  '#fff1dc',
-  '#ff8a7a',
-  '#ff7fb2',
-  '#5bc7ff',
-  '#a78bfa',
-  '#55e0b2',
-  '#ffb057',
+  '#ffd38a',
+  '#fff0d2',
+  '#ffbb78',
+  '#e9a6a0',
+  '#b6bee8',
+  '#92d4e6',
+  '#a5d7bf',
+  '#f2a47e',
 ];
 
 const DUST_COLORS = {
@@ -747,7 +747,7 @@ export class ChristmasTree {
         lightPositions.push(Math.cos(angle) * r, y, Math.sin(angle) * r);
         const color = lightColorObjects[(i * 3 + s * 2 + Math.floor(t * 5)) % lightColorObjects.length];
         lightColors.push(color.r, color.g, color.b);
-        lightSizes.push(0.072 + random() * 0.072);
+        lightSizes.push(0.062 + random() * 0.058);
         lightPhases.push(random());
       }
 

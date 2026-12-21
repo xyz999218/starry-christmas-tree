@@ -61,6 +61,10 @@ const dom = {
   btnGift: $('#btn-gift'),
   btnMusic: $('#btn-music'),
   btnCamera: $('#btn-camera'),
+  btnTheme: $('#btn-theme'),
+  enterTheme: $('#enter-theme'),
+  themeModal: $('#theme-modal'),
+  themeClose: $('#theme-close'),
   bgMusic: $('#bg-music'),
   btnManage: $('#btn-manage'),
   btnFullscreen: $('#btn-fullscreen'),
@@ -144,6 +148,8 @@ const state = {
   uiStationCount: 0,
   entranceOpen: true,
   treeShowActive: false,
+  treeTheme: 'silver',
+  themeOpen: false,
   cameraPhase: 'idle',
   cameraError: null,
   lightboxPhotoId: null,
@@ -192,6 +198,120 @@ const VIEWER_EXIT_COOLDOWN_MS = 450;
 /** One click of the left/right controls turns the tree by a fixed arc. */
 const TURN_BUTTON_STEP = TAU / 16;
 const GIFT_META_STORAGE_KEY = 'starry-night-gift-meta-v1';
+const TREE_THEME_STORAGE_KEY = 'starry-night-tree-theme-v1';
+const TREE_THEMES = {
+  silver: { label: '银白流光' },
+  classic: { label: '星夜暖金' },
+};
+
+function normalizeTreeTheme(theme) {
+  return theme === 'classic' ? 'classic' : 'silver';
+}
+
+function readTreeThemePreference() {
+  try {
+    return normalizeTreeTheme(window.localStorage.getItem(TREE_THEME_STORAGE_KEY));
+  } catch {
+    return 'silver';
+  }
+}
+
+function saveTreeThemePreference() {
+  try {
+    window.localStorage.setItem(TREE_THEME_STORAGE_KEY, state.treeTheme);
+  } catch {
+    // Private mode may reject localStorage; the switch still works for this visit.
+  }
+}
+
+function prefersReducedMotion() {
+  return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+}
+
+function updateThemeUi() {
+  const current = state.treeTheme;
+  const label = TREE_THEMES[current]?.label || TREE_THEMES.silver.label;
+  document.querySelectorAll('[data-tree-theme]').forEach((button) => {
+    const active = button.dataset.treeTheme === current;
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  if (dom.btnTheme) {
+    dom.btnTheme.title = `切换树样式（当前：${label}）`;
+    dom.btnTheme.setAttribute('aria-label', `切换树样式，当前：${label}`);
+  }
+}
+
+function openThemeModal() {
+  if (state.lightboxPhotoId || state.manageOpen || state.giftOpen || state.themeOpen) return;
+  state.themeOpen = true;
+  state.themeReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  updateThemeUi();
+  dom.themeModal.classList.add('is-open');
+  dom.themeModal.setAttribute('aria-hidden', 'false');
+  setStageInteractionEnabled();
+  resetGestureRotationBudget();
+  window.requestAnimationFrame(() => {
+    dom.themeClose.focus({ preventScroll: true });
+  });
+}
+
+function closeThemeModal({ restoreFocus = true } = {}) {
+  if (!state.themeOpen) return;
+  state.themeOpen = false;
+  dom.themeModal.classList.remove('is-open');
+  dom.themeModal.setAttribute('aria-hidden', 'true');
+  setStageInteractionEnabled();
+  if (restoreFocus) {
+    const target = state.themeReturnFocus && document.contains(state.themeReturnFocus)
+      ? state.themeReturnFocus
+      : (state.entranceOpen ? dom.enterTheme : dom.btnTheme);
+    if (target && document.contains(target) && typeof target.focus === 'function') {
+      target.focus({ preventScroll: true });
+    }
+  }
+  state.themeReturnFocus = null;
+}
+
+/**
+ * Switch the visible tree style while keeping the global photo layout,
+ * gestures and UI untouched. If we are still on the welcome page and choose
+ * "银白流光", its 9.8s particle opening plays; from inside the scene the new
+ * tree appears in its steady state immediately.
+ */
+function applyTreeTheme(theme) {
+  const next = normalizeTreeTheme(theme);
+  if (next === state.treeTheme) {
+    updateThemeUi();
+    return false;
+  }
+  if (state.treeShowActive) finishTreeShowUi();
+  if (!stage || !stage.setTreeTheme(next)) {
+    updateThemeUi();
+    return false;
+  }
+  state.treeTheme = next;
+  saveTreeThemePreference();
+  if (next === 'silver' && state.entranceOpen && !prefersReducedMotion()) {
+    // Replay the particle opening from the welcome page.
+    dom.entrance.hidden = false;
+    dom.entrance.classList.remove('is-closed');
+    dom.entrance.setAttribute('aria-hidden', 'false');
+    state.treeShowActive = true;
+    document.body.classList.add('tree-show-active');
+    dom.merryChristmas.classList.remove('is-visible');
+    stage.startTreeShow();
+    dom.skipTreeShow.setAttribute('aria-hidden', 'false');
+  } else {
+    state.treeShowActive = false;
+    document.body.classList.remove('tree-show-active');
+    if (state.treeTheme === 'silver') stage.finishTreeShow();
+    dom.merryChristmas.classList.add('is-visible');
+  }
+  updateThemeUi();
+  showToast(next === 'classic' ? '已换成「星夜暖金」' : '已换成「银白流光」', 2600);
+  return true;
+}
 
 // ---------------------------------------------------------------------------
 // Small UI helpers
@@ -395,7 +515,7 @@ function handlePhotoMove(photoId, placement, final) {
 
 function setStageInteractionEnabled() {
   if (!stage) return;
-  stage.setInputEnabled(!state.entranceOpen && !state.lightboxPhotoId && !state.manageOpen && !state.giftOpen);
+  stage.setInputEnabled(!state.entranceOpen && !state.lightboxPhotoId && !state.manageOpen && !state.giftOpen && !state.themeOpen);
 }
 
 // ---------------------------------------------------------------------------
@@ -1375,7 +1495,7 @@ function resetGestureRotationBudget() {
 }
 
 function handleGestureFrame(gesture) {
-  if (state.manageOpen || state.giftOpen) {
+  if (state.manageOpen || state.giftOpen || state.themeOpen) {
     resetGestureRotationBudget();
     setGestureStatus(gesture);
     return;
@@ -2079,6 +2199,20 @@ function setupEventListeners() {
     updateCameraToggleUi('idle');
   });
 
+  dom.btnTheme.addEventListener('click', openThemeModal);
+  dom.enterTheme.addEventListener('click', openThemeModal);
+  dom.themeClose.addEventListener('click', () => closeThemeModal());
+  dom.themeModal.addEventListener('click', (event) => {
+    if (event.target === dom.themeModal) closeThemeModal();
+  });
+  document.querySelectorAll('[data-tree-theme]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const next = button.dataset.treeTheme;
+      closeThemeModal({ restoreFocus: false });
+      applyTreeTheme(next);
+    });
+  });
+
   dom.btnManage.addEventListener('click', openManageModal);
   dom.manageClose.addEventListener('click', () => closeManageModal());
   dom.manageCancel.addEventListener('click', () => closeManageModal());
@@ -2188,6 +2322,13 @@ function handleGlobalKeydown(event) {
     if (event.key === 'Escape' || event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       finishTreeShowUi();
+    }
+    return;
+  }
+  if (state.themeOpen) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeThemeModal();
     }
     return;
   }
@@ -2446,6 +2587,7 @@ function startRenderLoop() {
 
 async function init() {
   state.musicEnabled = readMusicPreference();
+  state.treeTheme = readTreeThemePreference();
   updateMusicUi();
   await loadInitialPhotos();
   const linkCodeAtBoot = readLinkCodeFromHash();
@@ -2456,6 +2598,7 @@ async function init() {
   const initialStationCount = state.stationCount;
 
   stage = new Stage(dom.stage, {
+    theme: state.treeTheme,
     onStationChange: handleStationChange,
     onPhotoClick: handlePhotoClick,
     onPhotoMove: handlePhotoMove,
@@ -2464,8 +2607,9 @@ async function init() {
   const initialQuality = pickInitialRenderQuality();
   if (initialQuality > 0) setRenderQuality(initialQuality);
   const prefersReducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-  if (prefersReducedMotion) {
-    stage.finishTreeShow();
+  if (state.treeTheme !== 'silver' || prefersReducedMotion) {
+    if (state.treeTheme === 'silver') stage.finishTreeShow();
+    else stage.setTreeShowActive(false);
     dom.merryChristmas?.classList.add('is-visible');
   } else {
     state.treeShowActive = true;
@@ -2490,6 +2634,7 @@ async function init() {
   });
   camera.setPreviewEnabled(false);
   updateCameraToggleUi('idle');
+  updateThemeUi();
 
   setupEventListeners();
 
@@ -2550,6 +2695,8 @@ async function init() {
       toggleMusic,
       startMusicIfEnabled,
       setRenderQuality,
+      setTreeTheme: applyTreeTheme,
+      openThemeModal,
       zoomLightboxBy,
       panLightboxByNormalized,
       handleGestureFrame,
