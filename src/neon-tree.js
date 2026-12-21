@@ -13,7 +13,7 @@ import { createGift } from './christmas-tree.js';
  *              the white neon helix draws itself as the particles rise
  *   5.6 – 7.9  red / green / gold baubles and snowflake ornaments wake up
  *              from the lower branches to the top, one after another
- *   5.4 – 7.0  the lake ice and its expanding rings appear
+ *   5.4 – 7.0  the quiet lake ice at the base is present (no ripple rings)
  *   7.6 – 9.8  "Merry Christmas" is shown by the page
  * The tree then stays in a softly twinkling steady state.
  */
@@ -25,7 +25,6 @@ const SHOW = {
   ornamentStart: 6.0,
   ornamentSpan: 1.85,
   topStart: 6.15,
-  lakeStart: 5.85,
 };
 
 const DUST_VERTEX = /* glsl */ `
@@ -165,31 +164,6 @@ const NEON_FRAGMENT = /* glsl */ `
     vec3 col = mix(vec3(0.70, 0.85, 1.0), vec3(1.0), wave);
     float a = uOpacity * (0.45 + 0.55 * wave) * soft * tip;
     gl_FragColor = vec4(col * (0.85 + 0.35 * wave) * (uCore + 0.4), a);
-  }
-`;
-
-const RING_FRAGMENT = /* glsl */ `
-  uniform float uTime;
-  uniform float uReveal;
-  varying vec2 vUv;
-  void main() {
-    float r = length(vUv - 0.5) * 2.0;
-    float edge = 1.0 - smoothstep(0.74, 1.0, r);
-    float w1 = sin((r * 22.0 - uTime * 1.35) * 3.14159265) * 0.5 + 0.5;
-    float w2 = sin((r * 14.0 - uTime * 0.86) * 3.14159265 + 1.0) * 0.5 + 0.5;
-    w1 = pow(w1, 16.0);
-    w2 = pow(w2, 24.0);
-    float fill = exp(-r * r * 5.0) * 0.10;
-    float intensity = (w1 * 0.95 + w2 * 0.58 + fill) * edge * uReveal;
-    gl_FragColor = vec4(vec3(0.58, 0.80, 1.0) * intensity, intensity);
-  }
-`;
-
-const RING_VERTEX = /* glsl */ `
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
 
@@ -770,9 +744,9 @@ export class ChristmasTree {
     this.root.add(this.starLight);
 
     // ------------------------------------------------------------------
-    // Lake ice and expanding light rings at the base
+    // Quiet lake ice at the base. The old animated concentric ripple rings
+    // were intentionally removed because they could be visually tiring.
     // ------------------------------------------------------------------
-    this.lakeReveal = 0;
     const lakeGeometry = new THREE.CircleGeometry(8.7, 96);
     this.lakeIce = new THREE.Mesh(lakeGeometry, new THREE.MeshBasicMaterial({
       color: '#04152c',
@@ -786,21 +760,6 @@ export class ChristmasTree {
     this.lakeIce.position.y = 0.008;
     this.lakeIce.renderOrder = 1;
     this.root.add(this.lakeIce);
-    this.ringUniforms = { uTime: { value: 0 }, uReveal: { value: 0 } };
-    this.lakeRings = new THREE.Mesh(lakeGeometry, new THREE.ShaderMaterial({
-      vertexShader: RING_VERTEX,
-      fragmentShader: RING_FRAGMENT,
-      uniforms: this.ringUniforms,
-      transparent: true,
-      depthWrite: false,
-      depthTest: true,
-      blending: THREE.AdditiveBlending,
-      fog: false,
-    }));
-    this.lakeRings.rotation.x = -Math.PI / 2;
-    this.lakeRings.position.y = 0.018;
-    this.lakeRings.renderOrder = 2;
-    this.root.add(this.lakeRings);
 
     // ------------------------------------------------------------------
     // The silver six-point star at the bottom centre
@@ -994,7 +953,6 @@ export class ChristmasTree {
     const uShow = clamp((st - SHOW.growStart) / growSpan, 0, 1);
     const settled = smoothstep(SHOW.growEnd - 0.4, SHOW.growEnd + 0.4, st);
     const topReveal = smoothstep(SHOW.topStart, SHOW.topStart + 0.85, st);
-    const lakeReveal = smoothstep(SHOW.lakeStart, SHOW.lakeStart + 1.25, st);
 
     this.dustUniforms.uTime.value = time;
     this.dustUniforms.uShow.value = uShow;
@@ -1049,17 +1007,12 @@ export class ChristmasTree {
       this._starMotes.visible = starFade > 0.01;
     }
 
-    // Lake ice and moving outward rings.
-    this.lakeReveal = lakeReveal;
     // The dark frozen lake is present from the very first beat so the floating
-    // silver star rests over water rather than over bright snow drifts. The
-    // expanding light rings still wait until the tree is nearly complete.
+    // silver star rests over water rather than over bright snow drifts. No
+    // animated ripples or rings are drawn here anymore.
     const iceReveal = smoothstep(-0.75, 0.45, st);
     this.lakeIce.material.opacity = 0.30 * iceReveal;
     this.lakeIce.visible = iceReveal > 0.002;
-    this.lakeRings.visible = lakeReveal > 0.002;
-    this.ringUniforms.uTime.value = time;
-    this.ringUniforms.uReveal.value = lakeReveal;
 
     // Top star: pop in, then keep its rays softly flickering.
     if (this.starPivot.visible) {
