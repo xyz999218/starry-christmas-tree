@@ -3,7 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ChristmasTree } from './christmas-tree.js';
+import { ChristmasTree } from './neon-tree.js';
 import { PhotoOrnaments } from './photo-ornaments.js';
 import { PhotoMeteorFX } from './meteor-fx.js';
 import { createEnvironment } from './sky.js';
@@ -59,6 +59,7 @@ export class Stage {
     this.height = 1;
     this.pixelRatio = 1;
     this.quality = 0;
+    this.treeShowActive = false;
     this._lastDrawAt = 0;
     this.time = 0;
     this.reducedMotion = typeof window !== 'undefined' && window.matchMedia
@@ -179,6 +180,7 @@ export class Stage {
       { position: [4.4, -0.02, 2.9], scale: [1.15, 0.18, 0.68], rotation: -0.4 },
       { position: [0.3, -0.02, -3.7], scale: [2.4, 0.32, 1.0], rotation: 0.1 },
     ];
+    this.snowDrifts = [];
     for (const drift of drifts) {
       const mesh = new THREE.Mesh(driftGeometry, driftMaterial);
       mesh.position.set(...drift.position);
@@ -187,6 +189,7 @@ export class Stage {
       mesh.receiveShadow = true;
       mesh.castShadow = false;
       this.scene.add(mesh);
+      this.snowDrifts.push(mesh);
     }
 
     const lightPoolMaterial = new THREE.MeshBasicMaterial({
@@ -224,7 +227,7 @@ export class Stage {
     // ---- The tree and its photo ornaments ----------------------------------
     this.tree = new ChristmasTree();
     this.scene.add(this.tree.root);
-    addHolidayLife(this.scene);
+    this.holidayLife = addHolidayLife(this.scene);
     this.ornaments = new PhotoOrnaments({
       parent: this.tree.rotationGroup,
       renderer: this.renderer,
@@ -639,7 +642,7 @@ export class Stage {
    * standing in the scene instead of looking at a still backdrop.
    */
   _applyAmbientCamera(time) {
-    if (this.reducedMotion) return;
+    if (this.reducedMotion || this.treeShowActive) return;
     const target = this.cameraTarget;
     const orbit = Math.sin(time * 0.042) * 0.026;
     const dx = this.camera.position.x - target.x;
@@ -877,6 +880,7 @@ export class Stage {
     this._applyAmbientCamera(time);
 
     this.tree.update(dt, time, this.camera);
+    if (this.treeShowActive && this.tree.showComplete) this.setTreeShowActive(false);
     this.ornaments.update(dt, time);
     this.meteorFX.update(dt);
     this.environment.update(dt, time);
@@ -914,8 +918,36 @@ export class Stage {
     this.renderer.shadowMap.enabled = high;
     if (this.keyLight) this.keyLight.castShadow = high;
     this.environment.setQuality?.(next);
+    this.tree.setQuality?.(next);
     if (this.width > 0 && this.height > 0) this._applyRenderSize();
     return this.quality;
+  }
+
+  /** Hide the interactive photos/reindeer while the particle show builds the tree. */
+  setTreeShowActive(active) {
+    this.treeShowActive = Boolean(active);
+    this.ornaments.group.visible = !this.treeShowActive;
+    for (const reindeer of this.holidayLife?.reindeer || []) {
+      reindeer.visible = !this.treeShowActive;
+    }
+    for (const drift of this.snowDrifts || []) {
+      drift.visible = !this.treeShowActive;
+    }
+    this.tree.setShowActive?.(this.treeShowActive);
+  }
+
+  startTreeShow() {
+    this.tree.startShow?.();
+    this.setTreeShowActive(true);
+  }
+
+  finishTreeShow() {
+    this.tree.finishShow?.();
+    this.setTreeShowActive(false);
+  }
+
+  getTreeShowProgress() {
+    return this.tree.getShowProgress?.() ?? 1;
   }
 
   render(nowMs = performance.now()) {

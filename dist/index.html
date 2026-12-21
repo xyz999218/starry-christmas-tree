@@ -9,14 +9,17 @@
       content="星夜圣诞树：一棵由星光组成的圣诞树。把照片和视频藏进星星里，用手势转动星夜、调整圣诞树的大小。"
     />
     <title>星夜圣诞树 · 把回忆藏进星海</title>
-    <script type="module" crossorigin src="./assets/index-CqxbaTJ8.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-BgfjXCrp.css">
+    <script type="module" crossorigin src="./assets/index-uoB-Q6_S.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Bm67m5_e.css">
   </head>
   <body class="entrance-open">
     <div id="app">
       <div id="stage" aria-label="星空下的圣诞树"></div>
       <div class="vignette" aria-hidden="true"></div>
       <div class="ambient-glow" aria-hidden="true"></div>
+      <button id="skip-tree-show" class="tree-show-skip" type="button" aria-label="跳过开场动画">
+        跳过动画 <span aria-hidden="true">→</span>
+      </button>
 
       <div id="boot" class="boot" role="status" aria-live="polite">
         <div class="boot-mark" aria-hidden="true">
@@ -287,6 +290,10 @@
           </p>
         </div>
       </section>
+
+      <div id="merry-christmas" class="merry-christmas" aria-hidden="true">
+        <span>Merry Christmas</span>
+      </div>
 
       <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="查看回忆" aria-hidden="true">
         <button id="lightbox-close" class="lb-close" type="button" aria-label="关闭">×</button>

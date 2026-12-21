@@ -50,6 +50,8 @@ const $ = (selector) => document.querySelector(selector);
 const dom = {
   stage: $('#stage'),
   boot: $('#boot'),
+  skipTreeShow: $('#skip-tree-show'),
+  merryChristmas: $('#merry-christmas'),
   entrance: $('#entrance'),
   entranceError: $('#entrance-error'),
   enterCamera: $('#enter-camera'),
@@ -141,6 +143,7 @@ const state = {
   activeStation: 0,
   uiStationCount: 0,
   entranceOpen: true,
+  treeShowActive: false,
   cameraPhase: 'idle',
   cameraError: null,
   lightboxPhotoId: null,
@@ -1038,6 +1041,7 @@ function setEntranceBusy(busy) {
 
 function dismissEntrance() {
   if (!state.entranceOpen) return;
+  if (state.treeShowActive) finishTreeShowUi();
   state.entranceOpen = false;
   dom.entrance.classList.add('is-closed');
   dom.entrance.setAttribute('aria-hidden', 'true');
@@ -1049,6 +1053,22 @@ function dismissEntrance() {
   setStageInteractionEnabled();
   startHintTimer();
   startMusicIfEnabled().catch(() => {});
+}
+
+/**
+ * End the particle-tree opening (naturally or via the skip button). The 3D
+ * tree jumps to its complete steady state; the welcome overlay fades back in
+ * so the normal upload / gesture / gift entry points stay unchanged.
+ */
+function finishTreeShowUi() {
+  const wasActive = state.treeShowActive;
+  state.treeShowActive = false;
+  stage?.finishTreeShow();
+  document.body.classList.remove('tree-show-active');
+  dom.skipTreeShow?.setAttribute('aria-hidden', 'true');
+  dom.skipTreeShow?.blur?.();
+  dom.merryChristmas?.classList.add('is-visible');
+  if (wasActive) dom.entrance?.setAttribute('aria-hidden', 'false');
 }
 
 function isCameraBusy() {
@@ -2154,6 +2174,7 @@ function setupEventListeners() {
   dom.stage.addEventListener('pointerdown', dismissHint, true);
   dom.stage.addEventListener('wheel', dismissHint, { capture: true, passive: true });
 
+  dom.skipTreeShow.addEventListener('click', finishTreeShowUi);
   window.addEventListener('keydown', handleGlobalKeydown);
   window.addEventListener('dragenter', handleDragEnter);
   window.addEventListener('dragover', handleDragOver);
@@ -2163,6 +2184,13 @@ function setupEventListeners() {
 }
 
 function handleGlobalKeydown(event) {
+  if (state.treeShowActive) {
+    if (event.key === 'Escape' || event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      finishTreeShowUi();
+    }
+    return;
+  }
   const target = event.target;
   const typing = target instanceof HTMLElement
     && (target.tagName === 'INPUT'
@@ -2376,6 +2404,10 @@ function startRenderLoop() {
     lastTime = nowMs;
     camera?.update(nowMs);
     stage.update(dt, nowMs / 1000, nowMs);
+    if (state.treeShowActive) {
+      if (stage.getTreeShowProgress() >= 0.77) dom.merryChristmas?.classList.add('is-visible');
+      if (!stage.treeShowActive) finishTreeShowUi();
+    }
     stage.render(nowMs);
     updateGestureSelection();
 
@@ -2431,6 +2463,18 @@ async function init() {
   });
   const initialQuality = pickInitialRenderQuality();
   if (initialQuality > 0) setRenderQuality(initialQuality);
+  const prefersReducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  if (prefersReducedMotion) {
+    stage.finishTreeShow();
+    dom.merryChristmas?.classList.add('is-visible');
+  } else {
+    state.treeShowActive = true;
+    document.body.classList.add('tree-show-active');
+    // The neon tree starts in its short pre-roll (showTime < 0) so the first
+    // floating-star beat becomes visible as the boot veil fades away.
+    stage.setTreeShowActive(true);
+    dom.skipTreeShow?.setAttribute('aria-hidden', 'false');
+  }
 
   camera = new CameraGestureController({
     video: dom.camVideo,

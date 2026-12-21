@@ -2785,6 +2785,129 @@ body.is-dragging .drop-overlay {
   }
 }
 
+/* ---------------------------------------------------------------------------
+   Cinematic particle-tree opening + "Merry Christmas" script line
+   --------------------------------------------------------------------------- */
+
+@font-face {
+  font-family: "Merry Script";
+  src: url("./assets/GreatVibes-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+.tree-show-skip {
+  position: absolute;
+  top: 28px;
+  right: 32px;
+  z-index: 150;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 17px;
+  border: 1px solid rgba(205, 228, 255, 0.28);
+  border-radius: 999px;
+  background: rgba(7, 15, 32, 0.55);
+  color: rgba(233, 243, 255, 0.88);
+  font-family: var(--font-body);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition: opacity 0.55s ease, visibility 0.55s ease, background 0.2s ease, color 0.2s ease;
+}
+
+.tree-show-skip:hover {
+  background: rgba(25, 43, 76, 0.72);
+  color: #ffffff;
+}
+
+.tree-show-skip span {
+  font-size: 16px;
+  line-height: 1;
+}
+
+body.tree-show-active .tree-show-skip {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+/* During the opening the page gives the full frame to the 3D particle show. */
+body.tree-show-active .entrance {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+body.tree-show-active {
+  cursor: default;
+}
+
+.merry-christmas {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  z-index: 130;
+  width: min(94vw, 900px);
+  padding: 0 12px;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 16px) scale(0.97);
+  transition: opacity 1.4s ease, transform 1.6s var(--ease-out);
+}
+
+.merry-christmas span {
+  display: block;
+  font-family: "Merry Script", "Segoe Script", "Brush Script MT", cursive;
+  font-size: clamp(44px, 6.1vw, 88px);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  color: #f5f9ff;
+  white-space: nowrap;
+  text-shadow:
+    0 0 5px rgba(242, 249, 255, 0.72),
+    0 0 16px rgba(171, 214, 255, 0.48),
+    0 0 38px rgba(104, 166, 255, 0.26),
+    0 3px 18px rgba(0, 3, 12, 0.7);
+}
+
+.merry-christmas.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+/* The normal welcome overlay sits above this line; when it is on screen the
+   script waits behind it and fades back in as soon as the visitor enters. */
+body.entrance-open:not(.tree-show-active) .merry-christmas {
+  opacity: 0;
+}
+
+@media (max-width: 680px) {
+  .tree-show-skip {
+    top: 18px;
+    right: 16px;
+    padding: 8px 13px;
+    font-size: 12px;
+  }
+
+  .merry-christmas {
+    bottom: calc(152px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .merry-christmas span {
+    /* Keep the full script line inside a 320–390px phone viewport. */
+    font-size: clamp(30px, 9.2vw, 54px);
+  }
+}
+
 @media (max-width: 380px) {
   .brand-text strong {
     font-size: 16px;

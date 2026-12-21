@@ -58,7 +58,7 @@ const SINGLE_SLOTS = [
 ];
 
 const ACTIVE_COLOR = new THREE.Color(1, 1, 1);
-const IDLE_COLOR = new THREE.Color(0.7, 0.76, 0.88);
+const IDLE_COLOR = new THREE.Color(0.88, 0.9, 0.96);
 
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 // Ring heights cycle from the middle of the tree out to the top and bottom.
@@ -67,7 +67,13 @@ const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 const GLOBAL_RING_HEIGHTS = [5.6, 3.4, 6.9, 2.4, 4.6, 7.65, 4.0, 6.2, 2.9, 5.2, 7.15, 3.75];
 // 3D gap larger than the card diameter leaves a visual breathing room even
 // when two rings at different radii line up in perspective from the camera.
-const MIN_PHOTO_GAP = PHOTO_STAR.worldSize * 1.35;
+// Layout uses worldSize, while the displayed stars are scaled down further
+// (0.78 when more than six). Keep the same generous projected separation as
+// the old 0.48/0.68 build: 0.36 * 1.9 leaves a larger relative gap than 1.35.
+const MIN_PHOTO_GAP = PHOTO_STAR.worldSize * 1.9;
+// Halo and selection ring were designed around a 0.48 world-unit star; keep
+// them proportional now that hanging photos are deliberately smaller.
+const PHOTO_VISUAL_SCALE = PHOTO_STAR.worldSize / 0.48;
 
 function globalAutoSlot(index) {
   const ring = index % GLOBAL_RING_HEIGHTS.length;
@@ -124,7 +130,7 @@ function layoutFor(photos, stationCount) {
   const autoCount = autoPhotos.length;
   // Once the tree carries more than six memories, 68% stars guarantee a clear
   // projected gap in every spherical view (verified for every count to 60).
-  const autoScale = autoCount <= 6 ? 1 : 0.68;
+  const autoScale = autoCount <= 6 ? 1 : 0.78;
   let candidateIndex = 0;
   const usedAuto = [];
   for (const photo of autoPhotos) {
@@ -202,7 +208,7 @@ export class PhotoOrnaments {
       fog: false,
     });
     const glow = new THREE.Sprite(glowMaterial);
-    glow.scale.set(0.82, 0.92, 1);
+    glow.scale.set(0.82 * PHOTO_VISUAL_SCALE, 0.92 * PHOTO_VISUAL_SCALE, 1);
     glow.position.set(0, 0, -0.06);
     glow.renderOrder = 2;
 
@@ -217,7 +223,7 @@ export class PhotoOrnaments {
       fog: false,
     });
     const ring = new THREE.Sprite(ringMaterial);
-    ring.scale.set(0.78, 0.78, 1);
+    ring.scale.set(0.78 * PHOTO_VISUAL_SCALE, 0.78 * PHOTO_VISUAL_SCALE, 1);
     ring.position.set(0, 0, -0.02);
     ring.renderOrder = 3;
 
@@ -412,14 +418,14 @@ export class PhotoOrnaments {
 
       const glowTarget = lit
         ? 0.1 + card.flash * 0.35 + (isSelected ? 0.07 : 0) + Math.sin(time * 1.3 + card.phase) * 0.018
-        : 0;
+        : 0.05 + Math.sin(time * 1.05 + card.phase) * 0.014;
       card.glowMaterial.opacity = damp(card.glowMaterial.opacity, glowTarget, 4, dt);
 
       const ringTarget = isSelected
         ? 0.79 + Math.sin(time * 4.1 + card.phase) * 0.11
         : 0;
       card.ringMaterial.opacity = damp(card.ringMaterial.opacity, ringTarget, 7, dt);
-      card.ring.scale.setScalar(0.76 + (isSelected ? Math.sin(time * 3.2 + card.phase) * 0.018 : 0));
+      card.ring.scale.setScalar((0.76 + (isSelected ? Math.sin(time * 3.2 + card.phase) * 0.018 : 0)) * PHOTO_VISUAL_SCALE);
     }
 
     for (let i = this.leaving.length - 1; i >= 0; i -= 1) {

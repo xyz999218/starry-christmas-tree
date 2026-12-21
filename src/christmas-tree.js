@@ -239,7 +239,7 @@ function getBowTailGeometry() {
   return sharedBowTail;
 }
 
-function createGift({ width, height, depth, color, ribbonColor, position, rotation = 0 }) {
+export function createGift({ width, height, depth, color, ribbonColor, position, rotation = 0 }) {
   const group = new THREE.Group();
   group.position.set(position[0], position[1], position[2]);
   group.rotation.y = rotation;

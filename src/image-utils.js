@@ -4,7 +4,7 @@ export const MAX_VIDEO_BYTES = 120 * 1024 * 1024;
 
 /** Canvas and world dimensions of a photo star ornament. */
 export const PHOTO_STAR = {
-  worldSize: 0.48,
+  worldSize: 0.36,
   canvasSize: 640,
   outerRadius: 296,
   innerRadius: 154,
