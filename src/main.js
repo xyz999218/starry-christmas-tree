@@ -2960,12 +2960,16 @@ function startRenderLoop() {
 }
 
 async function init() {
-  state.musicEnabled = readMusicPreference();
+  // Opening a shared gift link is a music-led gift experience: Jingle Bells is
+  // always part of the tree reveal, regardless of the sender's (or this
+  // browser's previous) music toggle. Ordinary visits still respect the saved
+  // music preference below.
+  const linkCodeAtBoot = readLinkCodeFromHash();
+  state.musicEnabled = linkCodeAtBoot ? true : readMusicPreference();
   state.treeTheme = readTreeThemePreference();
   state.cameraPreviewHidden = readCameraPreviewHidden();
   updateMusicUi();
   await loadInitialPhotos();
-  const linkCodeAtBoot = readLinkCodeFromHash();
   state.bootGiftLink = Boolean(linkCodeAtBoot);
   state.linkHydrating = state.bootGiftLink;
   state.bootLinkPromise = state.bootGiftLink
