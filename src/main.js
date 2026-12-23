@@ -685,8 +685,7 @@ function renderGiftNote() {
   renderGiftDedication();
   if (!dom.giftNote) return;
   const meta = state.giftMeta;
-  if (!meta || state.photos.length === 0
-    || (!meta.title && !meta.from && !meta.to && !meta.message)) {
+  if (!meta || (!meta.title && !meta.from && !meta.to && !meta.message)) {
     dom.giftNote.replaceChildren();
     dom.giftNote.classList.add('is-hidden');
     return;
@@ -763,7 +762,7 @@ function syncGiftForm() {
   dom.giftMessage.value = meta.message || '';
   const count = state.photos.length;
   dom.giftSummary.textContent = count === 0
-    ? '这棵树现在还没有回忆。先挂上照片或视频，再回来把它包成礼物吧。'
+    ? '这棵树上暂时没有照片或视频，也可以直接送出只有圣诞树、音乐和祝福的礼物。'
     : `当前有 ${count} 段回忆：照片、视频原文件、位置和标题都会装进礼物文件。`;
   dom.giftExport.textContent = count > 0 ? `保存礼物文件 (${count} 段回忆)` : '保存礼物文件';
   dom.giftExportStatus.textContent = '';
@@ -851,16 +850,12 @@ function validateGiftMeta(meta, surface = 'export', { focus = true } = {}) {
 
 async function exportGift() {
   if (state.giftBusy) return;
-  if (state.photos.length === 0) {
-    dom.giftExportStatus.textContent = '这棵树还是空的，先挂几张照片或视频再送出去吧。';
-    return;
-  }
   const meta = state.giftOpen ? giftFormMeta() : (state.giftMeta || { title: '星夜礼物' });
   if (!validateGiftMeta(meta, 'export')) return;
   state.giftMeta = meta;
   writeStoredGiftMeta(meta);
   renderGiftNote();
-  setGiftBusy(true, '正在把照片、视频和祝福装进礼物…');
+  setGiftBusy(true, state.photos.length === 0 ? '正在把祝福装进礼物…' : '正在把照片、视频和祝福装进礼物…');
   try {
     const videoBytes = new Map();
     for (const photo of state.photos) {
@@ -895,8 +890,10 @@ async function exportGift() {
     state.giftMeta = meta;
     writeStoredGiftMeta(meta);
     renderGiftNote();
-    dom.giftExportStatus.textContent = `已保存礼物文件（${state.photos.length} 段回忆）。把它发给${meta.to || '对方'}吧。`;
-    showToast(`礼物文件已保存 · ${state.photos.length} 段回忆`, 4200);
+    dom.giftExportStatus.textContent = state.photos.length === 0
+      ? `已保存礼物文件（不含照片和视频，只有圣诞树、音乐和祝福）。把它发给${meta.to || '对方'}吧。`
+      : `已保存礼物文件（${state.photos.length} 段回忆）。把它发给${meta.to || '对方'}吧。`;
+    showToast(state.photos.length === 0 ? '礼物文件已保存 · 只有圣诞树和祝福' : `礼物文件已保存 · ${state.photos.length} 段回忆`, 4200);
   } catch (error) {
     const message = error?.message || '礼物打包失败';
     dom.giftExportStatus.textContent = message;
@@ -999,7 +996,9 @@ async function handleGiftFileInput() {
       }
     }
     clearCloudState({ updateUrl: true });
-    dom.giftExportStatus.textContent = `正在把 ${gift.photos.length} 段回忆挂上树…`;
+    dom.giftExportStatus.textContent = gift.photos.length
+      ? `正在把 ${gift.photos.length} 段回忆挂上树…`
+      : '正在打开这份只有圣诞树和祝福的礼物…';
     const result = await replaceTreeWithGift(gift);
     setGiftBusy(false);
     closeGiftModal({ restoreFocus: false });
@@ -1110,11 +1109,6 @@ function queueCloudSync() {
 
 async function handleCloudCreate() {
   if (state.giftBusy || state.cloudBusy) return;
-  if (state.photos.length === 0) {
-    state.cloudMessage = '树上还没有回忆，先挂上照片或视频再生成链接。';
-    updateCloudUi();
-    return;
-  }
   const meta = state.giftOpen ? giftFormMeta() : (state.giftMeta || { title: '星夜礼物' });
   if (!validateGiftMeta(meta, 'cloud')) return;
   state.giftMeta = meta;
@@ -1169,8 +1163,13 @@ async function handleCloudCreate() {
     state.cloudMessage = '正在生成并复制链接…';
     updateCloudUi();
     const copied = await copyCloudLink();
-    state.cloudMessage = `${copied ? '礼物链接已复制。' : '请点上面的输入框或「复制链接」手动复制。'}对方打开就能看到这棵树；对方可以继续添加照片或视频，再重新生成一条新链接发回来。链接里的媒体由第三方匿名文件托管保存，请只发给信任的人。`;
-    showToast(copied ? '在线礼物链接已复制' : '在线礼物链接已生成', 4200);
+    const copyLead = copied ? '礼物链接已复制。' : '请点上面的输入框或「复制链接」手动复制。';
+    state.cloudMessage = state.photos.length === 0
+      ? `${copyLead}这份礼物不含照片和视频：对方打开后会看到会播放音乐的圣诞树和你的祝福，也可以继续添加自己的照片或视频。`
+      : `${copyLead}对方打开就能看到这棵树；对方可以继续添加照片或视频，再重新生成一条新链接发回来。链接里的媒体由第三方匿名文件托管保存，请只发给信任的人。`;
+    showToast(state.photos.length === 0
+      ? (copied ? '在线礼物链接已复制 · 不含照片视频' : '在线礼物链接已生成 · 不含照片视频')
+      : (copied ? '在线礼物链接已复制' : '在线礼物链接已生成'), 4200);
   } catch (error) {
     state.cloudMessage = error?.message || '生成礼物链接失败';
     showToast(state.cloudMessage, 5400);
