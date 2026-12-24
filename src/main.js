@@ -2959,12 +2959,13 @@ function startRenderLoop() {
 }
 
 async function init() {
-  // Opening a shared gift link is a music-led gift experience: Jingle Bells is
-  // always part of the tree reveal, regardless of the sender's (or this
-  // browser's previous) music toggle. Ordinary visits still respect the saved
-  // music preference below.
+  // Every page load is a music-led tree reveal: Jingle Bells must play while
+  // the tree is appearing, regardless of the sender's music toggle or a
+  // previous visit's saved "off" preference. Muting from the topbar still
+  // works for the current visit, but a fresh open always starts music-first
+  // (and shows the tap gate if the browser blocks autoplay).
   const linkCodeAtBoot = readLinkCodeFromHash();
-  state.musicEnabled = linkCodeAtBoot ? true : readMusicPreference();
+  state.musicEnabled = true;
   state.treeTheme = readTreeThemePreference();
   state.cameraPreviewHidden = readCameraPreviewHidden();
   updateMusicUi();
